@@ -1,0 +1,162 @@
+import SwiftUI
+
+enum AppLanguage: String, CaseIterable {
+    case system = "system"
+    case en = "en"
+    case zhCN = "zh-CN"
+
+    var displayName: String {
+        switch self {
+        case .system: return "System"
+        case .en: return "English"
+        case .zhCN: return "简体中文"
+        }
+    }
+
+    var localeIdentifier: String? {
+        switch self {
+        case .system: return nil
+        case .en: return "en"
+        case .zhCN: return "zh-CN"
+        }
+    }
+}
+
+enum AppTheme: String, CaseIterable {
+    case system = "system"
+    case light = "light"
+    case dark = "dark"
+
+    var displayName: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
+enum L10n {
+    private static var current: AppLanguage {
+        let raw = UserDefaults.standard.string(forKey: "app_language") ?? "system"
+        return AppLanguage(rawValue: raw) ?? .system
+    }
+
+    private static var locale: String {
+        if let id = current.localeIdentifier { return id }
+        return Locale.current.language.languageCode?.identifier ?? "en"
+    }
+
+    private static var isZH: Bool { locale.hasPrefix("zh") }
+
+    static var currentIsZH: Bool { isZH }
+
+    // MARK: - General
+    static var packages: String { isZH ? "包管理" : "Packages" }
+    static var search: String { isZH ? "搜索" : "Search" }
+    static var refresh: String { isZH ? "刷新" : "Refresh" }
+    static var updateHomebrew: String { isZH ? "更新 Homebrew" : "Update Homebrew" }
+    static var upgradeAll: String { isZH ? "全部升级" : "Upgrade All" }
+    static var ok: String { isZH ? "好" : "OK" }
+    static var close: String { isZH ? "关闭" : "Close" }
+    static var cancel: String { isZH ? "取消" : "Cancel" }
+    static var install: String { isZH ? "安装" : "Install" }
+    static var uninstall: String { isZH ? "卸载" : "Uninstall" }
+    static var upgrade: String { isZH ? "升级" : "Upgrade" }
+    static var output: String { isZH ? "输出" : "Output" }
+    static var error: String { isZH ? "错误" : "Error" }
+
+    // MARK: - Filters
+    static var all: String { isZH ? "全部" : "All" }
+    static var formulae: String { isZH ? "Formulae" : "Formulae" }
+    static var casks: String { isZH ? "Casks" : "Casks" }
+    static var outdated: String { isZH ? "可更新" : "Outdated" }
+
+    // MARK: - Package
+    static var formula: String { isZH ? "Formula" : "Formula" }
+    static var cask: String { isZH ? "Cask" : "Cask" }
+    static var outdatedTag: String { isZH ? "可更新" : "outdated" }
+    static var installed: String { isZH ? "已安装" : "Installed" }
+    static var description: String { isZH ? "描述" : "Description" }
+    static var homepage: String { isZH ? "主页" : "Homepage" }
+    static var version: String { isZH ? "版本" : "Version" }
+    static var fullName: String { isZH ? "完整名称" : "Full Name" }
+    static var packageInfo: String { isZH ? "包信息" : "Package Info" }
+    static var actions: String { isZH ? "操作" : "Actions" }
+
+    // MARK: - Loading
+    static var loadingPackages: String { isZH ? "正在加载包列表..." : "Loading packages..." }
+    static var selectPackage: String { isZH ? "选择一个包" : "Select a package" }
+
+    // MARK: - Search
+    static var searchPackages: String { isZH ? "搜索包..." : "Search packages..." }
+    static var searching: String { isZH ? "搜索中..." : "Searching..." }
+    static var noResults: String { isZH ? "无结果" : "No Results" }
+    static var noResultsDesc: String { isZH ? "未找到" : "No packages found for" }
+    static var type: String { isZH ? "类型" : "Type" }
+
+    // MARK: - Settings
+    static var settings: String { isZH ? "设置" : "Settings" }
+    static var proxy: String { isZH ? "代理" : "Proxy" }
+    static var homebrew: String { isZH ? "Homebrew" : "Homebrew" }
+    static var appearance: String { isZH ? "外观" : "Appearance" }
+    static var proxyConfig: String { isZH ? "代理配置" : "Proxy Configuration" }
+    static var proxyType: String { isZH ? "代理类型" : "Proxy Type" }
+    static var host: String { isZH ? "主机" : "Host" }
+    static var port: String { isZH ? "端口" : "Port" }
+    static var currentProxy: String { isZH ? "当前代理" : "Current Proxy" }
+    static var systemProxyInfo: String { isZH ? "使用系统偏好设置 > 网络中配置的系统代理。" : "Uses the system proxy settings configured in System Preferences > Network." }
+    static var homebrewPath: String { isZH ? "Homebrew 路径" : "Homebrew Path" }
+    static var homebrewInfo1: String { isZH ? "SwiftBrew 使用默认的 Homebrew 路径。" : "SwiftBrew uses the default Homebrew path." }
+    static var homebrewInfo2: String { isZH ? "请确保在使用前已安装 Homebrew。" : "Make sure Homebrew is installed before using this app." }
+
+    // MARK: - Appearance
+    static var language: String { isZH ? "语言" : "Language" }
+    static var theme: String { isZH ? "主题" : "Theme" }
+
+    // MARK: - Proxy Types
+    static var noProxy: String { isZH ? "无代理" : "No Proxy" }
+    static var systemProxy: String { isZH ? "系统代理" : "System Proxy" }
+    static var httpProxy: String { isZH ? "HTTP 代理" : "HTTP Proxy" }
+    static var socks5Proxy: String { isZH ? "SOCKS5 代理" : "SOCKS5 Proxy" }
+
+    // MARK: - Language/Theme options
+    static var systemLang: String { isZH ? "跟随系统" : "System" }
+    static var english: String { "English" }
+    static var simplifiedChinese: String { "简体中文" }
+    static var systemTheme: String { isZH ? "跟随系统" : "System" }
+    static var light: String { isZH ? "浅色" : "Light" }
+    static var dark: String { isZH ? "深色" : "Dark" }
+
+    // MARK: - Operations
+    static var operations: String { isZH ? "操作" : "Operations" }
+    static var execute: String { isZH ? "执行" : "Run" }
+    static var opUpdate: String { isZH ? "更新索引" : "Update" }
+    static var opUpdateDesc: String { isZH ? "更新 Homebrew 和 Tap 索引" : "Update Homebrew and tap indexes" }
+    static var opUpgrade: String { isZH ? "全部升级" : "Upgrade All" }
+    static var opUpgradeDesc: String { isZH ? "升级所有过时的包" : "Upgrade all outdated packages" }
+    static var opDoctor: String { isZH ? "诊断" : "Doctor" }
+    static var opDoctorDesc: String { isZH ? "检查 Homebrew 安装问题" : "Check Homebrew installation for issues" }
+
+    // MARK: - Operations - Upgrade
+    static var greedy: String { isZH ? "含自动更新" : "Greedy" }
+    static var verboseOutput: String { isZH ? "详细输出" : "Verbose" }
+    static var upgradeList: String { isZH ? "可升级列表" : "Upgradable Packages" }
+    static var upgradeSelected: String { isZH ? "升级选中" : "Upgrade Selected" }
+    static var selectAll: String { isZH ? "全选" : "Select All" }
+    static var deselectAll: String { isZH ? "取消全选" : "Deselect All" }
+
+    // MARK: - Permission
+    static var permissionWarning: String { isZH ? "缺少应用管理权限" : "Missing App Management Permission" }
+    static var permissionDesc: String { isZH ? "Cask 应用需要写入 /Applications 目录，当前无权限。Formula 升级不受影响。" : "Cask apps require write access to /Applications. Formula upgrades are not affected." }
+    static var caskDisabled: String { isZH ? "需要权限" : "Needs Permission" }
+    static var openSystemSettings: String { isZH ? "打开系统设置" : "Open System Settings" }
+}
