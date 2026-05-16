@@ -19,6 +19,11 @@ struct ContentView: View {
                 .tabItem {
                     Label(L10n.operations, systemImage: "wrench.and.screwdriver")
                 }
+
+            DependencyTreeView(proxySettings: appState.proxySettings)
+                .tabItem {
+                    Label(L10n.dependencies, systemImage: "point.3.connected.triangle.linear.dots")
+                }
         }
     }
 }

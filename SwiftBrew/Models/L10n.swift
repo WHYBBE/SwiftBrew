@@ -159,4 +159,12 @@ enum L10n {
     static var permissionDesc: String { isZH ? "Cask 应用需要写入 /Applications 目录，当前无权限。Formula 升级不受影响。" : "Cask apps require write access to /Applications. Formula upgrades are not affected." }
     static var caskDisabled: String { isZH ? "需要权限" : "Needs Permission" }
     static var openSystemSettings: String { isZH ? "打开系统设置" : "Open System Settings" }
+
+    // MARK: - Dependencies
+    static var dependencies: String { isZH ? "依赖" : "Dependencies" }
+    static var searchDeps: String { isZH ? "搜索依赖..." : "Search dependencies..." }
+    static var loadingDeps: String { isZH ? "正在加载依赖关系..." : "Loading dependencies..." }
+    static var noDeps: String { isZH ? "无依赖数据" : "No Dependencies" }
+    static var noDepsDesc: String { isZH ? "未找到已安装的包依赖关系" : "No installed package dependencies found" }
+    static var systemDeps: String { isZH ? "系统依赖" : "system deps" }
 }

@@ -355,6 +355,61 @@ actor BrewService {
         cachedPackages = nil
         cacheDate = nil
     }
+
+    func getDependencyGraph(proxySettings: ProxySettings) async throws -> [DependencyNode] {
+        async let formulaDepsOutput = runProcess(["deps", "--1", "--installed", "--formula"], proxySettings: proxySettings, taskID: "deps_f")
+        async let caskDepsOutput = runProcess(["deps", "--1", "--installed", "--cask"], proxySettings: proxySettings, taskID: "deps_c")
+        async let installed = getInstalledPackages(proxySettings: proxySettings)
+
+        let (formulaDepsRaw, caskDepsRaw, packages) = try await (formulaDepsOutput, caskDepsOutput, installed)
+
+        var depMap: [String: [String]] = [:]
+
+        for line in formulaDepsRaw.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
+            let parts = line.components(separatedBy: ":")
+            guard parts.count == 2 else { continue }
+            let pkg = parts[0].trimmingCharacters(in: .whitespaces)
+            let deps = parts[1].components(separatedBy: .whitespaces).filter({ !$0.isEmpty })
+            depMap[pkg] = deps
+        }
+
+        for line in caskDepsRaw.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
+            let parts = line.components(separatedBy: ":")
+            guard parts.count == 2 else { continue }
+            let pkg = parts[0].trimmingCharacters(in: .whitespaces)
+            let deps = parts[1].components(separatedBy: .whitespaces).filter({ !$0.isEmpty })
+            depMap[pkg] = deps
+        }
+
+        let installedNames = Set(packages.map(\.name))
+        let isCaskMap: [String: Bool] = Dictionary(uniqueKeysWithValues: packages.map { ($0.name, $0.isCask) })
+        let versionMap: [String: String] = Dictionary(uniqueKeysWithValues: packages.compactMap { pkg in
+            pkg.installedVersion.map { (pkg.name, $0) }
+        })
+
+        var visited = Set<String>()
+
+        func buildNode(name: String) -> DependencyNode {
+            let deps = depMap[name] ?? []
+            let childDeps = deps.filter { installedNames.contains($0) }
+            let systemDeps = deps.filter { !installedNames.contains($0) }
+            let children = childDeps.map { buildNode(name: $0) }
+
+            return DependencyNode(
+                name: name,
+                isCask: isCaskMap[name] ?? false,
+                version: versionMap[name],
+                children: children,
+                systemDependencies: systemDeps
+            )
+        }
+
+        let sortedPackages = packages.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return sortedPackages.map { pkg in
+            visited.removeAll()
+            return buildNode(name: pkg.name)
+        }
+    }
 }
 
 enum BrewError: LocalizedError {

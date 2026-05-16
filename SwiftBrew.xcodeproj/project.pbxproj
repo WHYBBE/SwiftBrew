@@ -27,6 +27,9 @@
 		A10018 /* OperationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20019; };
 		A10019 /* OutdatedPackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20020; };
 		A10020 /* AppPermissionChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20021; };
+		A10021 /* DependencyNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20022; };
+		A10022 /* DependencyViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20023; };
+		A10023 /* DependencyTreeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20024; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -52,6 +55,9 @@
 		A20019 /* OperationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationsView.swift; sourceTree = "<group>"; };
 		A20020 /* OutdatedPackage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutdatedPackage.swift; sourceTree = "<group>"; };
 		A20021 /* AppPermissionChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPermissionChecker.swift; sourceTree = "<group>"; };
+		A20022 /* DependencyNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DependencyNode.swift; sourceTree = "<group>"; };
+		A20023 /* DependencyViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DependencyViewModel.swift; sourceTree = "<group>"; };
+		A20024 /* DependencyTreeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DependencyTreeView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -95,6 +101,7 @@
 				A20004 /* ProxySettings.swift */,
 				A20017 /* L10n.swift */,
 				A20020 /* OutdatedPackage.swift */,
+				A20022 /* DependencyNode.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -114,6 +121,7 @@
 				A20006 /* PackageListViewModel.swift */,
 				A20007 /* SearchViewModel.swift */,
 				A20018 /* OperationViewModel.swift */,
+				A20023 /* DependencyViewModel.swift */,
 			);
 			path = ViewModels;
 			sourceTree = "<group>";
@@ -137,6 +145,7 @@
 				A20013 /* SearchBar.swift */,
 				A20014 /* OutputSheet.swift */,
 				A20019 /* OperationsView.swift */,
+				A20024 /* DependencyTreeView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -229,6 +238,9 @@
 				A10018 /* OperationsView.swift in Sources */,
 				A10019 /* OutdatedPackage.swift in Sources */,
 				A10020 /* AppPermissionChecker.swift in Sources */,
+				A10021 /* DependencyNode.swift in Sources */,
+				A10022 /* DependencyViewModel.swift in Sources */,
+				A10023 /* DependencyTreeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
