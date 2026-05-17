@@ -3,12 +3,15 @@ import SwiftUI
 struct PackageDetailView: View {
     let package: BrewPackage
     @ObservedObject var viewModel: PackageListViewModel
+    var isLoading: Bool = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 headerSection
+                statusSection
                 infoSection
+                depsSection
                 actionSection
             }
             .padding(24)
@@ -16,15 +19,23 @@ struct PackageDetailView: View {
     }
 
     private var headerSection: some View {
-        HStack {
+        HStack(alignment: .top) {
             Image(systemName: package.isCask ? "app.dashed" : "terminal")
-                .font(.system(size: 36))
+                .font(.system(size: 40))
                 .foregroundStyle(package.isCask ? .purple : .blue)
+                .frame(width: 50)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(package.name)
-                    .font(.title)
+                    .font(.title2)
                     .fontWeight(.bold)
+
+                if !package.aliases.isEmpty {
+                    Text(package.aliases.joined(separator: ", "))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack(spacing: 8) {
                     Text(package.isCask ? L10n.cask : L10n.formula)
                         .font(.caption)
@@ -32,15 +43,6 @@ struct PackageDetailView: View {
                         .padding(.vertical, 2)
                         .background(package.isCask ? Color.purple.opacity(0.15) : Color.blue.opacity(0.15))
                         .cornerRadius(4)
-
-                    if package.isOutdated {
-                        Text(L10n.outdatedTag)
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.15))
-                            .cornerRadius(4)
-                    }
 
                     if package.isInstalled {
                         Text(L10n.installed)
@@ -50,10 +52,77 @@ struct PackageDetailView: View {
                             .background(Color.green.opacity(0.15))
                             .cornerRadius(4)
                     }
+
+                    if package.isOutdated {
+                        Text(L10n.canUpgrade)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.15))
+                            .foregroundStyle(.orange)
+                            .cornerRadius(4)
+                    }
+
+                    if package.kegOnly {
+                        Text(L10n.kegOnly)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.yellow.opacity(0.15))
+                            .foregroundStyle(.yellow)
+                            .cornerRadius(4)
+                    }
                 }
             }
 
             Spacer()
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.regular)
+            }
+        }
+    }
+
+    private var statusSection: some View {
+        GroupBox {
+            HStack(spacing: 20) {
+                if let installed = package.installedVersion {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.installed)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(installed)
+                            .font(.body.monospaced())
+                            .fontWeight(.medium)
+                    }
+                }
+
+                if package.isOutdated, let latest = package.latestVersion {
+                    Image(systemName: "arrow.right")
+                        .foregroundStyle(.orange)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.canUpgrade)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(latest)
+                            .font(.body.monospaced())
+                            .fontWeight(.medium)
+                            .foregroundStyle(.orange)
+                    }
+                } else if !package.isOutdated {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text(L10n.upToDate)
+                        .foregroundStyle(.green)
+                        .fontWeight(.medium)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text(L10n.status)
+                .font(.headline)
         }
     }
 
@@ -62,14 +131,36 @@ struct PackageDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let desc = package.desc {
                     LabeledContent(L10n.description, value: desc)
+                } else if isLoading {
+                    LabeledContent(L10n.description) {
+                        Text("...")
+                            .foregroundStyle(.secondary)
+                    }
                 }
+
                 if let homepage = package.homepage {
                     LabeledContent(L10n.homepage) {
                         Link(homepage, destination: URL(string: homepage)!)
                     }
                 }
+
                 LabeledContent(L10n.version, value: package.displayVersion)
                 LabeledContent(L10n.fullName, value: package.fullName)
+
+                if let tap = package.tap {
+                    LabeledContent(L10n.tap, value: tap)
+                }
+
+                if let license = package.license {
+                    LabeledContent(L10n.pkgLicense, value: license)
+                }
+
+                if package.kegOnly {
+                    LabeledContent(L10n.kegOnly) {
+                        Text(L10n.kegOnlyDesc)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
@@ -78,22 +169,71 @@ struct PackageDetailView: View {
         }
     }
 
+    private var depsSection: some View {
+        Group {
+            if !package.dependencies.isEmpty || !package.buildDependencies.isEmpty {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if !package.dependencies.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(L10n.deps)
+                                    .font(.subheadline.weight(.semibold))
+                                FlowLayout(spacing: 6) {
+                                    ForEach(package.dependencies, id: \.self) { dep in
+                                        Text(dep)
+                                            .font(.callout.monospaced())
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(Color.blue.opacity(0.08))
+                                            .cornerRadius(5)
+                                    }
+                                }
+                            }
+                        }
+
+                        if !package.buildDependencies.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(L10n.buildDeps)
+                                    .font(.subheadline.weight(.semibold))
+                                FlowLayout(spacing: 6) {
+                                    ForEach(package.buildDependencies, id: \.self) { dep in
+                                        Text(dep)
+                                            .font(.callout.monospaced())
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(Color.purple.opacity(0.08))
+                                            .cornerRadius(5)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text(L10n.dependencies)
+                        .font(.headline)
+                }
+            }
+        }
+    }
+
     private var actionSection: some View {
         GroupBox {
             HStack(spacing: 12) {
                 if package.isInstalled {
-                    if package.isOutdated {
-                        Button(action: { Task { await viewModel.upgrade(package) } }) {
-                            Label(L10n.upgrade, systemImage: "arrow.up.circle")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(viewModel.isOperating)
-                    }
-
-                    Button(role: .destructive, action: { Task { await viewModel.uninstall(package) } }) {
+                    Button(role: .destructive, action: { viewModel.uninstall(package) }) {
                         Label(L10n.uninstall, systemImage: "trash")
                     }
                     .buttonStyle(.bordered)
+                    .disabled(viewModel.isOperating)
+                }
+
+                if package.isOutdated {
+                    Button(action: { viewModel.upgrade(package) }) {
+                        Label(L10n.upgrade, systemImage: "arrow.up.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
                     .disabled(viewModel.isOperating)
                 }
             }
@@ -101,5 +241,45 @@ struct PackageDetailView: View {
             Text(L10n.actions)
                 .font(.headline)
         }
+    }
+}
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = arrange(proposal: proposal, subviews: subviews)
+        return result.size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(proposal: proposal, subviews: subviews)
+        for (index, position) in result.positions.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (positions: [CGPoint], size: CGSize) {
+        let maxWidth = proposal.width ?? .infinity
+        var positions: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxX: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            positions.append(CGPoint(x: x, y: y))
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + spacing
+            maxX = max(maxX, x)
+        }
+
+        return (positions, CGSize(width: maxX, height: y + rowHeight))
     }
 }

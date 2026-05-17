@@ -37,6 +37,22 @@ struct SettingsView: View {
                     Text(L10n.light).tag(AppTheme.light)
                     Text(L10n.dark).tag(AppTheme.dark)
                 }
+
+                Picker(L10n.listMode, selection: $appState.listMode) {
+                    ForEach(ListMode.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+
+                if appState.listMode == .fast {
+                    Text(L10n.modeFastDesc)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(L10n.modePreciseDesc)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if appState.language != .system {

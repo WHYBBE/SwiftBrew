@@ -5,14 +5,12 @@ enum PackageFilter: String, CaseIterable {
     case all
     case formulae
     case casks
-    case outdated
 
     var displayName: String {
         switch self {
         case .all: return L10n.all
         case .formulae: return L10n.formulae
         case .casks: return L10n.casks
-        case .outdated: return L10n.outdated
         }
     }
 }
@@ -26,6 +24,8 @@ class PackageListViewModel: ObservableObject {
     @Published var searchText = ""
     @Published var filter: PackageFilter = .all
     @Published var selectedPackage: BrewPackage?
+    @Published var detailPackage: BrewPackage?
+    @Published var isLoadingDetail = false
     @Published var isOperating = false
     @Published var operationOutput: String?
     @Published var showOutput = false
@@ -33,34 +33,72 @@ class PackageListViewModel: ObservableObject {
     private let brewService = BrewService.shared
     private var loadTask: Task<Void, Never>?
     private var opTask: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
 
     @ObservedObject var proxySettings: ProxySettings
+    @ObservedObject var appState: AppState
 
-    init(proxySettings: ProxySettings) {
+    init(proxySettings: ProxySettings, appState: AppState) {
         self.proxySettings = proxySettings
+        self.appState = appState
     }
 
     func refresh() async {
         loadTask?.cancel()
         loadTask = Task {
-            await loadPackages(forceRefresh: true)
+            await loadPackages()
         }
         await loadTask?.value
     }
 
-    func loadPackages(forceRefresh: Bool = false) async {
+    func loadPackages() async {
         isLoading = true
         errorMessage = nil
 
-        do {
-            packages = try await brewService.getInstalledPackages(proxySettings: proxySettings, forceRefresh: forceRefresh)
+        switch appState.listMode {
+        case .fast:
+            packages = brewService.getInstalledPackagesFast(proxySettings: proxySettings)
             applyFilter()
-        } catch is CancellationError {
-            return
-        } catch {
-            errorMessage = error.localizedDescription
+            isLoading = false
+        case .precise:
+            do {
+                packages = try await brewService.getInstalledPackagesViaBrew(proxySettings: proxySettings)
+                applyFilter()
+            } catch is CancellationError {
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isLoading = false
         }
-        isLoading = false
+    }
+
+    func selectPackage(_ pkg: BrewPackage) {
+        selectedPackage = pkg
+        detailPackage = pkg
+        loadDetailIfNeeded(pkg)
+    }
+
+    private func loadDetailIfNeeded(_ pkg: BrewPackage) {
+        guard pkg.desc == nil else {
+            detailPackage = pkg
+            return
+        }
+        detailTask?.cancel()
+        detailTask = Task {
+            isLoadingDetail = true
+            do {
+                if let enriched = try await brewService.enrichPackageDetails(pkg.name, isCask: pkg.isCask, proxySettings: proxySettings) {
+                    detailPackage = enriched
+                    if let idx = packages.firstIndex(where: { $0.name == pkg.name && $0.isCask == pkg.isCask }) {
+                        packages[idx] = enriched
+                    }
+                    applyFilter()
+                }
+            } catch {
+            }
+            isLoadingDetail = false
+        }
     }
 
     func applyFilter() {
@@ -70,7 +108,6 @@ class PackageListViewModel: ObservableObject {
         case .all: result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         case .formulae: result = result.filter { !$0.isCask }
         case .casks: result = result.filter { $0.isCask }
-        case .outdated: result = result.filter { $0.isOutdated }
         }
 
         if !searchText.isEmpty {
@@ -91,7 +128,7 @@ class PackageListViewModel: ObservableObject {
                 await brewService.invalidateCache()
                 operationOutput = output
                 showOutput = true
-                await loadPackages(forceRefresh: true)
+                await loadPackages()
             } catch is CancellationError {
                 if !output.isEmpty {
                     operationOutput = output + "\n[Cancelled]"

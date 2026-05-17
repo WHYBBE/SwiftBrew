@@ -4,8 +4,8 @@ struct PackageListView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var viewModel: PackageListViewModel
 
-    init(proxySettings: ProxySettings) {
-        _viewModel = StateObject(wrappedValue: PackageListViewModel(proxySettings: proxySettings))
+    init(proxySettings: ProxySettings, appState: AppState) {
+        _viewModel = StateObject(wrappedValue: PackageListViewModel(proxySettings: proxySettings, appState: appState))
     }
 
     var body: some View {
@@ -61,6 +61,11 @@ struct PackageListView: View {
                         .tag(pkg)
                 }
                 .listStyle(.sidebar)
+                .onChange(of: viewModel.selectedPackage) { _, newPkg in
+                    if let pkg = newPkg {
+                        viewModel.selectPackage(pkg)
+                    }
+                }
             }
         }
         .frame(minWidth: 300)
@@ -69,7 +74,7 @@ struct PackageListView: View {
     private var detailView: some View {
         Group {
             if let pkg = viewModel.selectedPackage {
-                PackageDetailView(package: pkg, viewModel: viewModel)
+                PackageDetailView(package: viewModel.detailPackage ?? pkg, viewModel: viewModel, isLoading: viewModel.isLoadingDetail)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "cube.box")
@@ -112,16 +117,6 @@ struct PackageRow: View {
                             .padding(.vertical, 1)
                             .background(package.isCask ? Color.purple.opacity(0.12) : Color.blue.opacity(0.12))
                             .foregroundStyle(package.isCask ? .purple : .blue)
-                            .cornerRadius(3)
-                    }
-
-                    if package.isOutdated {
-                        Text(L10n.outdatedTag)
-                            .font(.caption2)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(.orange.opacity(0.12))
-                            .foregroundStyle(.orange)
                             .cornerRadius(3)
                     }
                 }

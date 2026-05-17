@@ -134,77 +134,151 @@ actor BrewService {
         runningProcesses.removeAll()
     }
 
-    func getInstalledPackages(proxySettings: ProxySettings, forceRefresh: Bool = false) async throws -> [BrewPackage] {
-        if !forceRefresh, let cached = cachedPackages, let date = cacheDate, Date().timeIntervalSince(date) < cacheTTL {
-            return cached
-        }
+    nonisolated func getInstalledPackagesFast(proxySettings: ProxySettings) -> [BrewPackage] {
+        let fm = FileManager.default
+        var packages: [BrewPackage] = []
 
-        let output = try await runProcess(["info", "--json=v2", "--installed"], proxySettings: proxySettings, taskID: "list")
+        let cellarPath = "/opt/homebrew/Cellar"
+        if let cellarContents = try? fm.contentsOfDirectory(atPath: cellarPath) {
+            for name in cellarContents {
+                guard !name.hasPrefix(".") else { continue }
+                let rackPath = cellarPath + "/" + name
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: rackPath, isDirectory: &isDir), isDir.boolValue else { continue }
 
-        guard let data = output.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw BrewError.parseError
-        }
+                let attrs = try? fm.attributesOfItem(atPath: rackPath)
+                let isSymlink = (attrs?[.type] as? FileAttributeType) == .typeSymbolicLink
+                guard !isSymlink else { continue }
 
-        var outdatedNames = Set<String>()
-        if let outdatedArr = json["outdated"] as? [[String: Any]] {
-            for item in outdatedArr {
-                outdatedNames.insert(item["name"] as? String ?? "")
+                guard let subDirs = try? fm.contentsOfDirectory(atPath: rackPath), !subDirs.isEmpty else { continue }
+
+                let versions = subDirs.filter { !$0.hasPrefix(".") }.sorted()
+                guard !versions.isEmpty else { continue }
+
+                packages.append(BrewPackage(
+                    name: name, fullName: name, desc: nil, homepage: nil,
+                    installedVersion: versions.joined(separator: " "), latestVersion: nil,
+                    isOutdated: false, isInstalled: true, isCask: false
+                ))
             }
         }
+
+        let caskroomPath = "/opt/homebrew/Caskroom"
+        if let caskroomContents = try? fm.contentsOfDirectory(atPath: caskroomPath) {
+            for name in caskroomContents {
+                let pkgPath = caskroomPath + "/" + name
+                var isDir: ObjCBool = false
+
+                var resolvedPath = pkgPath
+                let attrs = try? fm.attributesOfItem(atPath: pkgPath)
+                let isSymlink = (attrs?[.type] as? FileAttributeType) == .typeSymbolicLink
+                if isSymlink, let dest = try? fm.destinationOfSymbolicLink(atPath: pkgPath) {
+                    resolvedPath = dest
+                }
+
+                guard fm.fileExists(atPath: resolvedPath, isDirectory: &isDir), isDir.boolValue else { continue }
+
+                let caskName = (resolvedPath as NSString).lastPathComponent
+                let subDirs = (try? fm.contentsOfDirectory(atPath: resolvedPath)) ?? []
+                let version = subDirs.filter { !$0.hasPrefix(".") }.sorted().first
+
+                packages.append(BrewPackage(
+                    name: caskName, fullName: caskName, desc: nil, homepage: nil,
+                    installedVersion: version, latestVersion: nil,
+                    isOutdated: false, isInstalled: true, isCask: true
+                ))
+            }
+        }
+
+        return packages
+    }
+
+    func getInstalledPackagesViaBrew(proxySettings: ProxySettings) async throws -> [BrewPackage] {
+        async let formulaeOutput = runProcess(["list", "--formula", "--versions"], proxySettings: proxySettings, taskID: "brew_f")
+        async let casksOutput = runProcess(["list", "--cask", "--versions"], proxySettings: proxySettings, taskID: "brew_c")
+
+        let (formulae, casks) = try await (formulaeOutput, casksOutput)
 
         var packages: [BrewPackage] = []
 
-        if let formulae = json["formulae"] as? [[String: Any]] {
-            for f in formulae {
-                let name = f["name"] as? String ?? ""
-                let fullName = f["full_name"] as? String ?? name
-                let desc = f["desc"] as? String
-                let homepage = f["homepage"] as? String
-                let versions = f["versions"] as? [String: Any]
-                let stable = versions?["stable"] as? String
-                let installed = f["installed"] as? [[String: Any]]
-                let installedVersion = installed?.first?["version"] as? String
-
-                packages.append(BrewPackage(
-                    name: name,
-                    fullName: fullName,
-                    desc: desc,
-                    homepage: homepage,
-                    installedVersion: installedVersion,
-                    latestVersion: stable,
-                    isOutdated: outdatedNames.contains(name),
-                    isInstalled: true,
-                    isCask: false
-                ))
-            }
+        for line in formulae.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
+            let parts = line.components(separatedBy: .whitespaces)
+            guard let name = parts.first, parts.count >= 2 else { continue }
+            let version = parts.dropFirst().joined(separator: " ")
+            packages.append(BrewPackage(
+                name: name, fullName: name, desc: nil, homepage: nil,
+                installedVersion: version, latestVersion: nil,
+                isOutdated: false, isInstalled: true, isCask: false
+            ))
         }
 
-        if let casks = json["casks"] as? [[String: Any]] {
-            for c in casks {
-                let name = c["token"] as? String ?? ""
-                let fullName = c["full_name"] as? String ?? name
-                let desc = c["desc"] as? String
-                let homepage = c["homepage"] as? String
-                let version = c["version"] as? String
-
-                packages.append(BrewPackage(
-                    name: name,
-                    fullName: fullName,
-                    desc: desc,
-                    homepage: homepage,
-                    installedVersion: version,
-                    latestVersion: version,
-                    isOutdated: outdatedNames.contains(name),
-                    isInstalled: true,
-                    isCask: true
-                ))
-            }
+        for line in casks.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
+            let parts = line.components(separatedBy: .whitespaces)
+            guard let name = parts.first, parts.count >= 2 else { continue }
+            let version = parts.dropFirst().joined(separator: " ")
+            packages.append(BrewPackage(
+                name: name, fullName: name, desc: nil, homepage: nil,
+                installedVersion: version, latestVersion: nil,
+                isOutdated: false, isInstalled: true, isCask: true
+            ))
         }
 
-        cachedPackages = packages
-        cacheDate = Date()
         return packages
+    }
+
+    func enrichPackageDetails(_ name: String, isCask: Bool, proxySettings: ProxySettings) async throws -> BrewPackage? {
+        let output = try await runProcess(["info", "--json=v2", name], proxySettings: proxySettings, taskID: "enrich")
+
+        guard let data = output.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        if !isCask, let formulae = json["formulae"] as? [[String: Any]], let f = formulae.first {
+            let name = f["name"] as? String ?? ""
+            let fullName = f["full_name"] as? String ?? name
+            let desc = f["desc"] as? String
+            let homepage = f["homepage"] as? String
+            let tap = f["tap"] as? String
+            let license = f["license"] as? String
+            let versions = f["versions"] as? [String: Any]
+            let stable = versions?["stable"] as? String
+            let installed = f["installed"] as? [[String: Any]]
+            let installedVersion = installed?.first?["version"] as? String
+            let deps = (f["dependencies"] as? [String]) ?? []
+            let buildDeps = (f["build_dependencies"] as? [String]) ?? []
+            let aliases = (f["aliases"] as? [String]) ?? []
+            let kegOnly = f["keg_only"] as? Bool ?? false
+            let outdated = f["outdated"] as? Bool ?? (installedVersion != nil && installedVersion != stable)
+
+            return BrewPackage(
+                name: name, fullName: fullName, desc: desc, homepage: homepage,
+                installedVersion: installedVersion, latestVersion: stable,
+                isOutdated: outdated, isInstalled: installed != nil, isCask: false,
+                tap: tap, license: license, dependencies: deps,
+                buildDependencies: buildDeps, aliases: aliases, kegOnly: kegOnly
+            )
+        }
+
+        if isCask, let casks = json["casks"] as? [[String: Any]], let c = casks.first {
+            let name = c["token"] as? String ?? ""
+            let fullName = c["full_token"] as? String ?? name
+            let desc = c["desc"] as? String
+            let homepage = c["homepage"] as? String
+            let tap = c["tap"] as? String
+            let version = c["version"] as? String
+            let appName = (c["name"] as? [String])?.first
+            let outdated = c["outdated"] as? Bool ?? false
+
+            return BrewPackage(
+                name: name, fullName: fullName, desc: desc, homepage: homepage,
+                installedVersion: version, latestVersion: version,
+                isOutdated: outdated, isInstalled: true, isCask: true,
+                tap: tap, aliases: appName.map { [$0] } ?? []
+            )
+        }
+
+        return nil
     }
 
     func searchPackages(query: String, proxySettings: ProxySettings) async throws -> [BrewPackage] {
@@ -359,7 +433,7 @@ actor BrewService {
     func getDependencyGraph(proxySettings: ProxySettings) async throws -> [DependencyNode] {
         async let formulaDepsOutput = runProcess(["deps", "--1", "--installed", "--formula"], proxySettings: proxySettings, taskID: "deps_f")
         async let caskDepsOutput = runProcess(["deps", "--1", "--installed", "--cask"], proxySettings: proxySettings, taskID: "deps_c")
-        async let installed = getInstalledPackages(proxySettings: proxySettings)
+        async let installed = getInstalledPackagesFast(proxySettings: proxySettings)
 
         let (formulaDepsRaw, caskDepsRaw, packages) = try await (formulaDepsOutput, caskDepsOutput, installed)
 

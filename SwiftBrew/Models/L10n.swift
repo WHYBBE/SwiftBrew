@@ -91,6 +91,16 @@ enum L10n {
     static var fullName: String { isZH ? "完整名称" : "Full Name" }
     static var packageInfo: String { isZH ? "包信息" : "Package Info" }
     static var actions: String { isZH ? "操作" : "Actions" }
+    static var tap: String { isZH ? "源" : "Tap" }
+    static var pkgLicense: String { isZH ? "许可证" : "License" }
+    static var deps: String { isZH ? "依赖" : "Dependencies" }
+    static var buildDeps: String { isZH ? "构建依赖" : "Build Dependencies" }
+    static var aliases: String { isZH ? "别名" : "Aliases" }
+    static var kegOnly: String { isZH ? "仅 Keg" : "Keg Only" }
+    static var kegOnlyDesc: String { isZH ? "未自动符号链接到标准路径" : "Not symlinked into standard path automatically" }
+    static var status: String { isZH ? "状态" : "Status" }
+    static var upToDate: String { isZH ? "已是最新" : "Up to date" }
+    static var canUpgrade: String { isZH ? "可升级" : "Upgrade available" }
 
     // MARK: - Loading
     static var loadingPackages: String { isZH ? "正在加载包列表..." : "Loading packages..." }
@@ -121,6 +131,11 @@ enum L10n {
     // MARK: - Appearance
     static var language: String { isZH ? "语言" : "Language" }
     static var theme: String { isZH ? "主题" : "Theme" }
+    static var listMode: String { isZH ? "列表模式" : "List Mode" }
+    static var modeFast: String { isZH ? "快速" : "Fast" }
+    static var modePrecise: String { isZH ? "精准" : "Precise" }
+    static var modeFastDesc: String { isZH ? "直接读取文件系统，极速加载，无 outdated 信息" : "Read filesystem directly, instant load, no outdated info" }
+    static var modePreciseDesc: String { isZH ? "调用 brew 命令，结果精确完整" : "Call brew commands, accurate and complete" }
 
     // MARK: - Proxy Types
     static var noProxy: String { isZH ? "无代理" : "No Proxy" }

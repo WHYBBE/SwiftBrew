@@ -5,7 +5,7 @@ struct ContentView: View {
 
     var body: some View {
         TabView {
-            PackageListView(proxySettings: appState.proxySettings)
+            PackageListView(proxySettings: appState.proxySettings, appState: appState)
                 .tabItem {
                     Label(L10n.packages, systemImage: "cube.box")
                 }
