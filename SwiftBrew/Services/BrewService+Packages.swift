@@ -179,33 +179,99 @@ extension BrewService {
         return nil
     }
 
+    /// `brew search` has no `--json`; use formula/cask text search then enrich with `info --json=v2`.
     func searchPackages(query: String, proxySettings: ProxySettings) async throws -> [BrewPackage] {
-        let output = try await runProcess(
-            ["search", "--json=v2", query],
+        async let formulaeOut = runProcess(
+            ["search", "--formulae", query],
             proxySettings: proxySettings,
-            taskID: nextProcessID("search")
+            taskID: nextProcessID("search_f"),
+            allowNonZeroExit: true
         )
-        let search = try BrewJSONDecoder.decode(BrewSearchJSON.self, from: output)
+        async let casksOut = runProcess(
+            ["search", "--casks", query],
+            proxySettings: proxySettings,
+            taskID: nextProcessID("search_c"),
+            allowNonZeroExit: true
+        )
+
+        let (formulaeRaw, casksRaw) = try await (formulaeOut, casksOut)
+        let formulaNames = Self.parseSearchNames(formulaeRaw)
+        let caskNames = Self.parseSearchNames(casksRaw)
+
         var packages: [BrewPackage] = []
-        if let formulae = search.formulae {
-            packages.append(contentsOf: formulae.map {
-                BrewPackage(
-                    name: $0.name,
-                    fullName: $0.fullName ?? $0.name,
-                    desc: $0.desc,
-                    homepage: $0.homepage,
-                    installedVersion: nil,
-                    latestVersion: $0.versions?.stable,
-                    isOutdated: false,
-                    isInstalled: false,
-                    isCask: false,
-                    tap: $0.tap
-                )
-            })
+        packages.append(contentsOf: formulaNames.map {
+            BrewPackage(
+                name: $0,
+                fullName: $0,
+                desc: nil,
+                homepage: nil,
+                installedVersion: nil,
+                latestVersion: nil,
+                isOutdated: false,
+                isInstalled: false,
+                isCask: false
+            )
+        })
+        packages.append(contentsOf: caskNames.map {
+            BrewPackage(
+                name: $0,
+                fullName: $0,
+                desc: nil,
+                homepage: nil,
+                installedVersion: nil,
+                latestVersion: nil,
+                isOutdated: false,
+                isInstalled: false,
+                isCask: true
+            )
+        })
+
+        // Enrich a bounded set so the search table has desc/version without huge delays.
+        let enrichLimit = 40
+        let toEnrich = Array(packages.prefix(enrichLimit))
+        if !toEnrich.isEmpty {
+            let names = toEnrich.map(\.name)
+            if let enriched = try? await enrichSearchResults(names: names, proxySettings: proxySettings) {
+                var byID: [String: BrewPackage] = [:]
+                for pkg in enriched { byID[pkg.id] = pkg }
+                packages = packages.map { byID[$0.id] ?? $0 }
+            }
         }
-        if let casks = search.casks {
-            packages.append(contentsOf: casks.map { $0.toSearchPackage() })
-        }
+
+        return packages
+    }
+
+    private static func parseSearchNames(_ output: String) -> [String] {
+        output
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("=") && !$0.hasPrefix("Error") }
+            // Skip section headers sometimes printed as plain text
+            .filter { !$0.hasSuffix(":") }
+    }
+
+    private func enrichSearchResults(names: [String], proxySettings: ProxySettings) async throws -> [BrewPackage] {
+        var args = ["info", "--json=v2"]
+        args.append(contentsOf: names)
+        let output = try await runProcess(args, proxySettings: proxySettings, taskID: nextProcessID("search_info"))
+        let info = try BrewJSONDecoder.decode(BrewInfoJSON.self, from: output)
+        var packages: [BrewPackage] = []
+        packages.append(contentsOf: info.formulae.map {
+            BrewPackage(
+                name: $0.name,
+                fullName: $0.fullName ?? $0.name,
+                desc: $0.desc,
+                homepage: $0.homepage,
+                installedVersion: nil,
+                latestVersion: $0.versions?.stable,
+                isOutdated: false,
+                isInstalled: !($0.installed?.isEmpty ?? true),
+                isCask: false,
+                isPinned: $0.pinned ?? false,
+                tap: $0.tap
+            )
+        })
+        packages.append(contentsOf: info.casks.map { $0.toSearchPackage() })
         return packages
     }
 
