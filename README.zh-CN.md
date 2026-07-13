@@ -16,8 +16,9 @@ macOS 上的 [Homebrew](https://brew.sh) 图形化管理工具，基于 SwiftUI�
 
 ## 要求
 
-- macOS（Apple Silicon 默认路径 `/opt/homebrew/bin/brew`）
-- 已安装 [Homebrew](https://brew.sh)
+- **仅支持 Apple Silicon Mac**（arm64），**不支持** Intel（x86_64）Mac
+- macOS 14+
+- [Homebrew](https://brew.sh) 路径为 `/opt/homebrew/bin/brew`
 - Xcode（用于从源码构建）
 
 > 应用关闭了 App Sandbox，以便调用本机 `brew` 命令。

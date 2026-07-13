@@ -16,8 +16,9 @@ A native macOS GUI for [Homebrew](https://brew.sh), built with SwiftUI.
 
 ## Requirements
 
-- macOS (default brew path: `/opt/homebrew/bin/brew` for Apple Silicon)
-- [Homebrew](https://brew.sh) installed
+- **Apple Silicon Mac only** (arm64). Intel (x86_64) Macs are **not** supported.
+- macOS 14+
+- [Homebrew](https://brew.sh) at `/opt/homebrew/bin/brew`
 - Xcode (to build from source)
 
 > App Sandbox is disabled so the app can invoke the local `brew` binary.

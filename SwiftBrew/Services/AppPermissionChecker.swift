@@ -5,7 +5,6 @@ struct AppPermissionChecker {
 
     private let testPaths = [
         "/Applications",
-        "/usr/local/bin",
         NSHomeDirectory() + "/Applications"
     ]
 
@@ -30,9 +29,7 @@ struct AppPermissionChecker {
     }
 
     private var canWriteToCaskInstallPrefix: Bool {
-        let prefix = "/opt/homebrew"
-        return FileManager.default.isWritableFile(atPath: prefix + "/Caskroom")
-            || FileManager.default.isWritableFile(atPath: "/usr/local/Caskroom")
+        FileManager.default.isWritableFile(atPath: "/opt/homebrew/Caskroom")
     }
 
     var denialReason: String {
