@@ -47,9 +47,12 @@ open Package.swift
 SwiftBrew/
 ├── SwiftBrewApp.swift          # 应用入口
 ├── AppState.swift              # 全局状态（语言 / 主题 / 列表模式）
-├── Models/                     # 数据模型与 L10n
+├── Models/                     # 数据模型、JSON DTO、L10n
 ├── Services/
-│   ├── BrewService.swift       # 封装 brew 命令（含流式输出）
+│   ├── BrewService.swift       # 进程执行、缓存、取消
+│   ├── BrewService+Packages.swift
+│   ├── BrewService+Operations.swift
+│   ├── BrewService+Dependencies.swift
 │   └── AppPermissionChecker.swift
 ├── ViewModels/                 # 列表 / 搜索 / 运维 / 依赖
 └── Views/                      # 各 Tab 与设置界面

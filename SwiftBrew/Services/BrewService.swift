@@ -3,24 +3,26 @@ import Foundation
 actor BrewService {
     static let shared = BrewService()
 
-    private let brewPath = "/opt/homebrew/bin/brew"
-    private let cellarPath = "/opt/homebrew/Cellar"
-    private let caskroomPath = "/opt/homebrew/Caskroom"
+    let brewPath = "/opt/homebrew/bin/brew"
+    let cellarPath = "/opt/homebrew/Cellar"
+    let caskroomPath = "/opt/homebrew/Caskroom"
 
-    private var cachedPackages: [BrewPackage]?
-    private var cacheDate: Date?
-    private let cacheTTL: TimeInterval = 120
+    var cachedPackages: [BrewPackage]?
+    var cacheDate: Date?
+    let cacheTTL: TimeInterval = 120
 
-    private var runningProcesses: [String: Process] = [:]
+    var runningProcesses: [String: Process] = [:]
     private var processCounter = 0
 
-    private func nextProcessID(_ prefix: String) -> String {
+    typealias OutputStream = AsyncThrowingStream<String, Error>
+
+    func nextProcessID(_ prefix: String) -> String {
         processCounter += 1
         return "\(prefix)-\(processCounter)"
     }
 
     /// Environment for brew subprocesses: proxy + PATH/HOME so GUI launches work.
-    private func processEnvironment(proxySettings: ProxySettings) -> [String: String] {
+    func processEnvironment(proxySettings: ProxySettings) -> [String: String] {
         var env = proxySettings.environmentVariables()
 
         let brewBin = "/opt/homebrew/bin"
@@ -46,7 +48,7 @@ actor BrewService {
         return env
     }
 
-    private func createProcess(_ arguments: [String], proxySettings: ProxySettings) -> Process {
+    func createProcess(_ arguments: [String], proxySettings: ProxySettings) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: brewPath)
         process.arguments = arguments
@@ -54,12 +56,12 @@ actor BrewService {
         return process
     }
 
-    private static func isCancelledExit(status: Int32, reason: Process.TerminationReason) -> Bool {
+    static func isCancelledExit(status: Int32, reason: Process.TerminationReason) -> Bool {
         status == 15 || status == SIGTERM || reason == .uncaughtSignal
     }
 
     /// Run brew and collect full stdout. Does not block the actor while waiting.
-    private func runProcess(
+    func runProcess(
         _ arguments: [String],
         proxySettings: ProxySettings,
         taskID: String? = nil,
@@ -116,17 +118,14 @@ actor BrewService {
         return out
     }
 
-    typealias OutputStream = AsyncThrowingStream<String, Error>
-
-    /// Streaming brew output. Process is registered on the actor before `run()` to avoid cancel races.
-    private func streamOutput(
+    /// Streaming brew output. Process is registered on the actor before `run()`.
+    func streamOutput(
         arguments: [String],
         proxySettings: ProxySettings,
         taskPrefix: String,
         allowNonZeroExit: Bool = false
     ) -> OutputStream {
         AsyncThrowingStream { continuation in
-            // Run setup on the actor so registration is synchronous with process creation.
             Task {
                 let process = self.createProcess(arguments, proxySettings: proxySettings)
                 let processID = self.nextProcessID(taskPrefix)
@@ -145,7 +144,6 @@ actor BrewService {
 
                 let outFH = outPipe.fileHandleForReading
                 let errFH = errPipe.fileHandleForReading
-                let errLock = NSLock()
                 let errBox = StringBox()
 
                 outFH.readabilityHandler = { handle in
@@ -166,9 +164,7 @@ actor BrewService {
                         return
                     }
                     if let text = String(data: data, encoding: .utf8) {
-                        errLock.lock()
                         errBox.value += text
-                        errLock.unlock()
                         continuation.yield(text)
                     }
                 }
@@ -181,7 +177,6 @@ actor BrewService {
                     return
                 }
 
-                // Wait off the actor
                 await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
                     DispatchQueue.global(qos: .userInitiated).async {
                         process.waitUntilExit()
@@ -199,7 +194,6 @@ actor BrewService {
 
                 let remainingErr = errFH.readDataToEndOfFile()
                 if let text = String(data: remainingErr, encoding: .utf8), !text.isEmpty {
-                    // Handlers already cleared; single-threaded append is safe.
                     errBox.value += text
                     continuation.yield(text)
                 }
@@ -224,285 +218,7 @@ actor BrewService {
         }
     }
 
-    func cancelAll() {
-        for (_, process) in runningProcesses {
-            if process.isRunning {
-                process.terminate()
-            }
-        }
-        runningProcesses.removeAll()
-    }
-
-    // MARK: - Cache
-
-    func invalidateCache() {
-        cachedPackages = nil
-        cacheDate = nil
-    }
-
-    private func isCacheValid() -> Bool {
-        guard let cacheDate, cachedPackages != nil else { return false }
-        return Date().timeIntervalSince(cacheDate) < cacheTTL
-    }
-
-    /// Merge `brew outdated` into installed list (best-effort).
-    private func mergeOutdatedMarkers(
-        _ packages: [BrewPackage],
-        proxySettings: ProxySettings
-    ) async -> [BrewPackage] {
-        guard let outdated = try? await getOutdatedPackages(proxySettings: proxySettings) else {
-            return packages
-        }
-        var map: [String: OutdatedPackage] = [:]
-        for o in outdated {
-            map[o.id] = o
-        }
-        return packages.map { pkg in
-            guard let o = map[pkg.id] else { return pkg }
-            return pkg.withOutdated(
-                true,
-                installedVersion: o.installedVersion,
-                latestVersion: o.latestVersion
-            )
-        }
-    }
-
-    /// Returns installed packages, using a short-lived cache unless `force` is true.
-    func getInstalledPackages(proxySettings: ProxySettings, mode: ListMode, force: Bool = false) async throws -> [BrewPackage] {
-        if !force, isCacheValid(), let cached = cachedPackages {
-            return cached
-        }
-
-        var packages: [BrewPackage]
-        switch mode {
-        case .fast:
-            packages = getInstalledPackagesFast()
-        case .precise:
-            packages = try await loadInstalledPackagesViaBrew(proxySettings: proxySettings)
-        }
-
-        packages = await mergeOutdatedMarkers(packages, proxySettings: proxySettings)
-        cachedPackages = packages
-        cacheDate = Date()
-        return packages
-    }
-
-    nonisolated func getInstalledPackagesFast(proxySettings: ProxySettings = ProxySettings()) -> [BrewPackage] {
-        getInstalledPackagesFast()
-    }
-
-    nonisolated private func getInstalledPackagesFast() -> [BrewPackage] {
-        let fm = FileManager.default
-        var packages: [BrewPackage] = []
-
-        if let cellarContents = try? fm.contentsOfDirectory(atPath: cellarPath) {
-            for name in cellarContents {
-                guard !name.hasPrefix(".") else { continue }
-                let rackPath = cellarPath + "/" + name
-                var isDir: ObjCBool = false
-                guard fm.fileExists(atPath: rackPath, isDirectory: &isDir), isDir.boolValue else { continue }
-
-                let attrs = try? fm.attributesOfItem(atPath: rackPath)
-                let isSymlink = (attrs?[.type] as? FileAttributeType) == .typeSymbolicLink
-                guard !isSymlink else { continue }
-
-                guard let subDirs = try? fm.contentsOfDirectory(atPath: rackPath), !subDirs.isEmpty else { continue }
-
-                let versions = subDirs.filter { !$0.hasPrefix(".") }.sorted()
-                guard !versions.isEmpty else { continue }
-
-                packages.append(BrewPackage(
-                    name: name, fullName: name, desc: nil, homepage: nil,
-                    installedVersion: versions.joined(separator: " "), latestVersion: nil,
-                    isOutdated: false, isInstalled: true, isCask: false
-                ))
-            }
-        }
-
-        if let caskroomContents = try? fm.contentsOfDirectory(atPath: caskroomPath) {
-            for name in caskroomContents {
-                let pkgPath = caskroomPath + "/" + name
-                var isDir: ObjCBool = false
-
-                var resolvedPath = pkgPath
-                let attrs = try? fm.attributesOfItem(atPath: pkgPath)
-                let isSymlink = (attrs?[.type] as? FileAttributeType) == .typeSymbolicLink
-                if isSymlink, let dest = try? fm.destinationOfSymbolicLink(atPath: pkgPath) {
-                    resolvedPath = dest.hasPrefix("/")
-                        ? dest
-                        : ((pkgPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent(dest)
-                }
-
-                guard fm.fileExists(atPath: resolvedPath, isDirectory: &isDir), isDir.boolValue else { continue }
-
-                let caskName = (resolvedPath as NSString).lastPathComponent
-                let subDirs = (try? fm.contentsOfDirectory(atPath: resolvedPath)) ?? []
-                let version = subDirs.filter { !$0.hasPrefix(".") }.sorted().first
-
-                packages.append(BrewPackage(
-                    name: caskName, fullName: caskName, desc: nil, homepage: nil,
-                    installedVersion: version, latestVersion: nil,
-                    isOutdated: false, isInstalled: true, isCask: true
-                ))
-            }
-        }
-
-        return packages
-    }
-
-    private func loadInstalledPackagesViaBrew(proxySettings: ProxySettings) async throws -> [BrewPackage] {
-        async let formulaeOutput = runProcess(
-            ["list", "--formula", "--versions"],
-            proxySettings: proxySettings,
-            taskID: nextProcessID("list_f")
-        )
-        async let casksOutput = runProcess(
-            ["list", "--cask", "--versions"],
-            proxySettings: proxySettings,
-            taskID: nextProcessID("list_c")
-        )
-
-        let (formulae, casks) = try await (formulaeOutput, casksOutput)
-
-        var packages: [BrewPackage] = []
-
-        for line in formulae.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
-            let parts = line.components(separatedBy: .whitespaces)
-            guard let name = parts.first, parts.count >= 2 else { continue }
-            let version = parts.dropFirst().joined(separator: " ")
-            packages.append(BrewPackage(
-                name: name, fullName: name, desc: nil, homepage: nil,
-                installedVersion: version, latestVersion: nil,
-                isOutdated: false, isInstalled: true, isCask: false
-            ))
-        }
-
-        for line in casks.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
-            let parts = line.components(separatedBy: .whitespaces)
-            guard let name = parts.first, parts.count >= 2 else { continue }
-            let version = parts.dropFirst().joined(separator: " ")
-            packages.append(BrewPackage(
-                name: name, fullName: name, desc: nil, homepage: nil,
-                installedVersion: version, latestVersion: nil,
-                isOutdated: false, isInstalled: true, isCask: true
-            ))
-        }
-
-        return packages
-    }
-
-    func getInstalledPackagesViaBrew(proxySettings: ProxySettings) async throws -> [BrewPackage] {
-        if isCacheValid(), let cached = cachedPackages {
-            return cached
-        }
-        var packages = try await loadInstalledPackagesViaBrew(proxySettings: proxySettings)
-        packages = await mergeOutdatedMarkers(packages, proxySettings: proxySettings)
-        cachedPackages = packages
-        cacheDate = Date()
-        return packages
-    }
-
-    func enrichPackageDetails(_ name: String, isCask: Bool, proxySettings: ProxySettings) async throws -> BrewPackage? {
-        let output = try await runProcess(
-            ["info", "--json=v2", name],
-            proxySettings: proxySettings,
-            taskID: nextProcessID("enrich")
-        )
-        let info = try BrewJSONDecoder.decode(BrewInfoJSON.self, from: output)
-        if !isCask, let f = info.formulae.first {
-            return f.toPackage()
-        }
-        if isCask, let c = info.casks.first {
-            return c.toPackage(isInstalledHint: true)
-        }
-        // Fallback: brew may return the other type if name matches both
-        if let f = info.formulae.first { return f.toPackage() }
-        if let c = info.casks.first { return c.toPackage(isInstalledHint: true) }
-        return nil
-    }
-
-    func searchPackages(query: String, proxySettings: ProxySettings) async throws -> [BrewPackage] {
-        let output = try await runProcess(
-            ["search", "--json=v2", query],
-            proxySettings: proxySettings,
-            taskID: nextProcessID("search")
-        )
-        let search = try BrewJSONDecoder.decode(BrewSearchJSON.self, from: output)
-        var packages: [BrewPackage] = []
-        if let formulae = search.formulae {
-            packages.append(contentsOf: formulae.map {
-                BrewPackage(
-                    name: $0.name,
-                    fullName: $0.fullName ?? $0.name,
-                    desc: $0.desc,
-                    homepage: $0.homepage,
-                    installedVersion: nil,
-                    latestVersion: $0.versions?.stable,
-                    isOutdated: false,
-                    isInstalled: false,
-                    isCask: false,
-                    tap: $0.tap
-                )
-            })
-        }
-        if let casks = search.casks {
-            packages.append(contentsOf: casks.map { $0.toSearchPackage() })
-        }
-        return packages
-    }
-
-    nonisolated func installStreaming(name: String, isCask: Bool, proxySettings: ProxySettings) -> OutputStream {
-        var args = ["install"]
-        if isCask { args.append("--cask") }
-        args.append(name)
-        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "install")
-    }
-
-    nonisolated func uninstallStreaming(name: String, isCask: Bool, proxySettings: ProxySettings) -> OutputStream {
-        var args = ["uninstall"]
-        if isCask { args.append("--cask") }
-        args.append(name)
-        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "uninstall")
-    }
-
-    nonisolated func upgradeStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
-        streamViaShared(arguments: ["upgrade", name], proxySettings: proxySettings, taskPrefix: "upgrade")
-    }
-
-    nonisolated func updateBrewStreaming(proxySettings: ProxySettings, verbose: Bool = false) -> OutputStream {
-        var args = ["update"]
-        if verbose { args.append("-v") }
-        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "update")
-    }
-
-    nonisolated func upgradeAllStreaming(proxySettings: ProxySettings, greedy: Bool = false, verbose: Bool = false) -> OutputStream {
-        var args = ["upgrade"]
-        if greedy { args.append("--greedy") }
-        if verbose { args.append("-v") }
-        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "upgrade_all")
-    }
-
-    nonisolated func upgradeSelectedStreaming(names: [String], greedy: Bool = false, verbose: Bool = false, proxySettings: ProxySettings) -> OutputStream {
-        var args = ["upgrade"]
-        if greedy { args.append("--greedy") }
-        if verbose { args.append("-v") }
-        args.append(contentsOf: names)
-        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "upgrade_sel")
-    }
-
-    /// Doctor often exits non-zero when issues are found; still treat as success for the UI stream.
-    nonisolated func doctorStreaming(proxySettings: ProxySettings, verbose: Bool = false) -> OutputStream {
-        var args = ["doctor"]
-        if verbose { args.append("-v") }
-        return streamViaShared(
-            arguments: args,
-            proxySettings: proxySettings,
-            taskPrefix: "doctor",
-            allowNonZeroExit: true
-        )
-    }
-
-    nonisolated private func streamViaShared(
+    nonisolated func streamViaShared(
         arguments: [String],
         proxySettings: ProxySettings,
         taskPrefix: String,
@@ -528,103 +244,29 @@ actor BrewService {
         }
     }
 
-    func getOutdatedPackages(proxySettings: ProxySettings, greedy: Bool = false) async throws -> [OutdatedPackage] {
-        var args = ["outdated", "--json=v2"]
-        if greedy { args.append("--greedy") }
-        let output = try await runProcess(args, proxySettings: proxySettings, taskID: nextProcessID("outdated"))
-        let decoded = try BrewJSONDecoder.decode(BrewOutdatedJSON.self, from: output)
-        var packages: [OutdatedPackage] = []
-        packages.append(contentsOf: decoded.formulae.map { $0.toOutdated(isCask: false) })
-        packages.append(contentsOf: decoded.casks.map { $0.toOutdated(isCask: true) })
-        return packages
+    func cancelAll() {
+        for (_, process) in runningProcesses {
+            if process.isRunning {
+                process.terminate()
+            }
+        }
+        runningProcesses.removeAll()
     }
 
-    func getDependencyGraph(proxySettings: ProxySettings) async throws -> [DependencyNode] {
-        async let formulaDepsOutput = runProcess(
-            ["deps", "--1", "--installed", "--formula"],
-            proxySettings: proxySettings,
-            taskID: nextProcessID("deps_f")
-        )
-        async let caskDepsOutput = runProcess(
-            ["deps", "--1", "--installed", "--cask"],
-            proxySettings: proxySettings,
-            taskID: nextProcessID("deps_c")
-        )
+    func invalidateCache() {
+        cachedPackages = nil
+        cacheDate = nil
+    }
 
-        let packages: [BrewPackage]
-        if isCacheValid(), let cached = cachedPackages {
-            packages = cached
-        } else {
-            packages = getInstalledPackagesFast()
-            cachedPackages = packages
-            cacheDate = Date()
-        }
-
-        let (formulaDepsRaw, caskDepsRaw) = try await (formulaDepsOutput, caskDepsOutput)
-
-        var depMap: [String: [String]] = [:]
-
-        for line in formulaDepsRaw.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
-            let parts = line.components(separatedBy: ":")
-            guard parts.count == 2 else { continue }
-            let pkg = parts[0].trimmingCharacters(in: .whitespaces)
-            let deps = parts[1].components(separatedBy: .whitespaces).filter({ !$0.isEmpty })
-            depMap[pkg] = deps
-        }
-
-        for line in caskDepsRaw.components(separatedBy: .newlines).filter({ !$0.isEmpty }) {
-            let parts = line.components(separatedBy: ":")
-            guard parts.count == 2 else { continue }
-            let pkg = parts[0].trimmingCharacters(in: .whitespaces)
-            let deps = parts[1].components(separatedBy: .whitespaces).filter({ !$0.isEmpty })
-            depMap[pkg] = deps
-        }
-
-        let installedNames = Set(packages.map(\.name))
-        let isCaskMap: [String: Bool] = Dictionary(uniqueKeysWithValues: packages.map { ($0.name, $0.isCask) })
-        let versionMap: [String: String] = Dictionary(uniqueKeysWithValues: packages.compactMap { pkg in
-            pkg.installedVersion.map { (pkg.name, $0) }
-        })
-
-        func buildNode(name: String, path: [String]) -> DependencyNode {
-            let pathKey = (path + [name]).joined(separator: ">")
-            if path.contains(name) {
-                return DependencyNode(
-                    id: pathKey,
-                    name: name,
-                    isCask: isCaskMap[name] ?? false,
-                    version: versionMap[name],
-                    children: [],
-                    systemDependencies: []
-                )
-            }
-
-            let nextPath = path + [name]
-            let deps = depMap[name] ?? []
-            let childDeps = deps.filter { installedNames.contains($0) }
-            let systemDeps = deps.filter { !installedNames.contains($0) }
-            let children = childDeps.map { buildNode(name: $0, path: nextPath) }
-
-            return DependencyNode(
-                id: pathKey,
-                name: name,
-                isCask: isCaskMap[name] ?? false,
-                version: versionMap[name],
-                children: children,
-                systemDependencies: systemDeps
-            )
-        }
-
-        let sortedPackages = packages.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        return sortedPackages.map { pkg in
-            buildNode(name: pkg.name, path: [])
-        }
+    func isCacheValid() -> Bool {
+        guard let cacheDate, cachedPackages != nil else { return false }
+        return Date().timeIntervalSince(cacheDate) < cacheTTL
     }
 }
 
 // MARK: - Helpers
 
-private final class StringBox: @unchecked Sendable {
+final class StringBox: @unchecked Sendable {
     var value = ""
 }
 

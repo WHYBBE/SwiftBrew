@@ -33,10 +33,9 @@ struct AppPermissionChecker {
     }
 
     var denialReason: String {
-        let isZH = L10n.currentIsZH
-        if isZH {
-            return "SwiftBrew 没有修改 /Applications 的权限。Cask 应用需要将 .app 写入 /Applications 目录。请在系统偏好设置 > 隐私与安全性 中授予完全磁盘访问权限，或使用 sudo 运行。"
+        if L10n.currentIsZH {
+            return "SwiftBrew 无法写入 /Applications。安装或升级 Cask 需要将 .app 写入该目录。请确认对 /Applications 有写权限（必要时调整目录权限，或用管理员账号操作）。"
         }
-        return "SwiftBrew lacks permission to modify /Applications. Cask apps need to write .app bundles to /Applications. Grant Full Disk Access in System Preferences > Privacy & Security, or run with sudo."
+        return "SwiftBrew cannot write to /Applications. Installing or upgrading casks requires placing .app bundles there. Ensure write access to /Applications (adjust directory permissions if needed, or use an admin account)."
     }
 }

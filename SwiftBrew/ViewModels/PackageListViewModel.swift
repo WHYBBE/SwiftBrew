@@ -81,10 +81,9 @@ class PackageListViewModel: ObservableObject {
             if let selected = selectedPackage,
                let match = packages.first(where: { $0.id == selected.id }) {
                 selectedPackage = match
-                if detailPackage?.id == match.id, detailPackage?.desc != nil {
-                    // keep enriched detail
-                } else if selectedPackage?.id == match.id {
-                    selectedPackage = match
+                // Preserve enriched detail when still on the same package
+                if detailPackage?.id != match.id || detailPackage?.desc == nil {
+                    detailPackage = match
                 }
             }
         } catch is CancellationError {

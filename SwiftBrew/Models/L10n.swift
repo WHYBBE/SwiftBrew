@@ -171,9 +171,9 @@ enum L10n {
     static var deselectAll: String { isZH ? "取消全选" : "Deselect All" }
 
     // MARK: - Permission
-    static var permissionWarning: String { isZH ? "缺少应用管理权限" : "Missing App Management Permission" }
-    static var permissionDesc: String { isZH ? "Cask 应用需要写入 /Applications 目录，当前无权限。Formula 升级不受影响。" : "Cask apps require write access to /Applications. Formula upgrades are not affected." }
-    static var caskDisabled: String { isZH ? "需要权限" : "Needs Permission" }
+    static var permissionWarning: String { isZH ? "无法写入 /Applications" : "Cannot Write to /Applications" }
+    static var permissionDesc: String { isZH ? "Cask 需要将 .app 写入 /Applications，当前无写权限。Formula 升级不受影响。" : "Casks need to write .app bundles to /Applications; write access is missing. Formula upgrades are not affected." }
+    static var caskDisabled: String { isZH ? "需要写权限" : "Needs Write Access" }
     static var openSystemSettings: String { isZH ? "打开系统设置" : "Open System Settings" }
 
     // MARK: - Dependencies

@@ -47,9 +47,12 @@ Select the **SwiftBrew** scheme and press ⌘R.
 SwiftBrew/
 ├── SwiftBrewApp.swift          # App entry
 ├── AppState.swift              # Global state (language / theme / list mode)
-├── Models/                     # Data models and L10n
+├── Models/                     # Data models, JSON DTOs, L10n
 ├── Services/
-│   ├── BrewService.swift       # brew command wrapper (streaming output)
+│   ├── BrewService.swift       # Process runner, cache, cancel
+│   ├── BrewService+Packages.swift
+│   ├── BrewService+Operations.swift
+│   ├── BrewService+Dependencies.swift
 │   └── AppPermissionChecker.swift
 ├── ViewModels/                 # List / search / operations / dependencies
 └── Views/                      # Tabs and settings UI
