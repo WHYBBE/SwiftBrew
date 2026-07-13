@@ -18,7 +18,8 @@ extension BrewService {
             return pkg.withOutdated(
                 true,
                 installedVersion: o.installedVersion,
-                latestVersion: o.latestVersion
+                latestVersion: o.latestVersion,
+                isPinned: o.pinned
             )
         }
     }

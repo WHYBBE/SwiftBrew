@@ -72,6 +72,16 @@ struct PackageDetailView: View {
                             .foregroundStyle(.yellow)
                             .cornerRadius(4)
                     }
+
+                    if package.isPinned {
+                        Text(L10n.pinned)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.gray.opacity(0.15))
+                            .foregroundStyle(.secondary)
+                            .cornerRadius(4)
+                    }
                 }
             }
 
@@ -221,6 +231,28 @@ struct PackageDetailView: View {
         GroupBox {
             HStack(spacing: 12) {
                 if package.isInstalled {
+                    Button(action: { viewModel.reinstall(package) }) {
+                        Label(L10n.reinstall, systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isOperating)
+
+                    if !package.isCask {
+                        if package.isPinned {
+                            Button(action: { viewModel.unpin(package) }) {
+                                Label(L10n.unpin, systemImage: "pin.slash")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(viewModel.isOperating)
+                        } else {
+                            Button(action: { viewModel.pin(package) }) {
+                                Label(L10n.pin, systemImage: "pin")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(viewModel.isOperating)
+                        }
+                    }
+
                     Button(role: .destructive, action: { viewModel.uninstall(package) }) {
                         Label(L10n.uninstall, systemImage: "trash")
                     }
@@ -234,7 +266,7 @@ struct PackageDetailView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
-                    .disabled(viewModel.isOperating)
+                    .disabled(viewModel.isOperating || package.isPinned)
                 }
             }
         } label: {

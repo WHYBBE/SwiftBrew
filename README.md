@@ -10,8 +10,8 @@ A native macOS GUI for [Homebrew](https://brew.sh), built with SwiftUI.
 
 - **Packages**: Browse installed formulae and casks, filter outdated packages, inspect details, and install / uninstall / upgrade
 - **Search**: Search Homebrew packages and install with one click
-- **Operations**: Update Homebrew, upgrade all, Doctor, Cleanup, and more — with live command output
-- **Dependency tree**: Visualize package dependency relationships
+- **Operations**: Update, upgrade, Doctor, Cleanup, Leaves, Autoremove; pin/unpin from the upgrade list — with live command output
+- **Package actions**: Install / uninstall / upgrade / reinstall / pin / unpin- **Dependency tree**: Visualize package dependency relationships
 - **Settings**: English / 简体中文, light / dark theme, HTTP / SOCKS proxy, fast / precise list modes
 
 ## Requirements

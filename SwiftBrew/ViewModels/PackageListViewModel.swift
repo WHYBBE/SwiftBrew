@@ -199,6 +199,23 @@ class PackageListViewModel: ObservableObject {
         runOpStreaming(stream)
     }
 
+    func reinstall(_ pkg: BrewPackage) {
+        let stream = brewService.reinstallStreaming(name: pkg.name, isCask: pkg.isCask, proxySettings: proxySettings)
+        runOpStreaming(stream)
+    }
+
+    func pin(_ pkg: BrewPackage) {
+        guard !pkg.isCask else { return }
+        let stream = brewService.pinStreaming(name: pkg.name, proxySettings: proxySettings)
+        runOpStreaming(stream)
+    }
+
+    func unpin(_ pkg: BrewPackage) {
+        guard !pkg.isCask else { return }
+        let stream = brewService.unpinStreaming(name: pkg.name, proxySettings: proxySettings)
+        runOpStreaming(stream)
+    }
+
     func cancelOperation() {
         opTask?.cancel()
         opTask = nil

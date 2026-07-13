@@ -21,10 +21,11 @@ struct BrewFormulaJSON: Decodable {
     let aliases: [String]?
     let kegOnly: Bool?
     let outdated: Bool?
+    let pinned: Bool?
 
     enum CodingKeys: String, CodingKey {
         case name, desc, homepage, tap, license, versions, installed
-        case dependencies, aliases, outdated
+        case dependencies, aliases, outdated, pinned
         case fullName = "full_name"
         case buildDependencies = "build_dependencies"
         case kegOnly = "keg_only"
@@ -45,6 +46,7 @@ struct BrewFormulaJSON: Decodable {
             isOutdated: isOutdated,
             isInstalled: isInstalled,
             isCask: false,
+            isPinned: pinned ?? false,
             tap: tap,
             license: license,
             dependencies: dependencies ?? [],

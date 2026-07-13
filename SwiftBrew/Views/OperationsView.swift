@@ -65,35 +65,70 @@ struct OperationsView: View {
     }
 
     private var cardsSection: some View {
-        HStack(spacing: 16) {
-            OperationCard(
-                operation: .update,
-                isRunning: viewModel.runningOp == .update,
-                isDisabled: viewModel.runningOp != nil,
-                onExecute: { viewModel.execute(.update) }
-            )
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                OperationCard(
+                    operation: .update,
+                    isRunning: viewModel.runningOp == .update,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.update) }
+                )
 
-            OperationCard(
-                operation: .upgrade,
-                isRunning: viewModel.runningOp == .upgrade,
-                isDisabled: viewModel.runningOp != nil,
-                onExecute: { viewModel.execute(.upgrade) },
-                extra: {
-                    Toggle(L10n.greedy, isOn: $viewModel.greedyUpgrade)
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
-                        .onChange(of: viewModel.greedyUpgrade) { _, _ in
-                            Task { await viewModel.loadOutdated() }
-                        }
-                }
-            )
+                OperationCard(
+                    operation: .upgrade,
+                    isRunning: viewModel.runningOp == .upgrade,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.upgrade) },
+                    extra: {
+                        Toggle(L10n.greedy, isOn: $viewModel.greedyUpgrade)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                            .onChange(of: viewModel.greedyUpgrade) { _, _ in
+                                Task { await viewModel.loadOutdated() }
+                            }
+                    }
+                )
 
-            OperationCard(
-                operation: .doctor,
-                isRunning: viewModel.runningOp == .doctor,
-                isDisabled: viewModel.runningOp != nil,
-                onExecute: { viewModel.execute(.doctor) }
-            )
+                OperationCard(
+                    operation: .doctor,
+                    isRunning: viewModel.runningOp == .doctor,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.doctor) }
+                )
+            }
+
+            HStack(spacing: 12) {
+                OperationCard(
+                    operation: .cleanup,
+                    isRunning: viewModel.runningOp == .cleanup,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.cleanup) },
+                    extra: {
+                        Toggle(L10n.dryRun, isOn: $viewModel.cleanupDryRun)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                    }
+                )
+
+                OperationCard(
+                    operation: .leaves,
+                    isRunning: viewModel.runningOp == .leaves,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.leaves) }
+                )
+
+                OperationCard(
+                    operation: .autoremove,
+                    isRunning: viewModel.runningOp == .autoremove,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.autoremove) },
+                    extra: {
+                        Toggle(L10n.dryRun, isOn: $viewModel.autoremoveDryRun)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                    }
+                )
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -119,6 +154,20 @@ struct OperationsView: View {
                                 Button(L10n.deselectAll) { viewModel.deselectAll() }
                                     .buttonStyle(.borderless)
                                     .font(.caption)
+
+                                Button(action: { viewModel.pinSelected() }) {
+                                    Label(L10n.pin, systemImage: "pin")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(viewModel.selectedForUpgrade.isEmpty)
+
+                                Button(action: { viewModel.unpinSelected() }) {
+                                    Label(L10n.unpin, systemImage: "pin.slash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(viewModel.selectedForUpgrade.isEmpty)
 
                                 Button(action: { viewModel.upgradeSelected() }) {
                                     Label(L10n.upgradeSelected, systemImage: "arrow.up.circle")
@@ -161,6 +210,12 @@ struct OperationsView: View {
                                         .font(.caption)
                                     Text(pkg.name)
                                         .foregroundStyle(pkg.isCask && !viewModel.hasAppPermission ? .secondary : .primary)
+                                    if pkg.pinned {
+                                        Image(systemName: "pin.fill")
+                                            .foregroundStyle(.secondary)
+                                            .font(.caption2)
+                                            .help(L10n.pinned)
+                                    }
                                     if pkg.isCask && !viewModel.hasAppPermission {
                                         Image(systemName: "lock.fill")
                                             .foregroundStyle(.secondary)
@@ -315,7 +370,7 @@ struct OperationCard: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, minHeight: 170)
+        .frame(maxWidth: .infinity, minHeight: 150)
         .background(.background.secondary)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(

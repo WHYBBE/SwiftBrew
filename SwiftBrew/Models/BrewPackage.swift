@@ -13,6 +13,7 @@ struct BrewPackage: Identifiable, Hashable {
     let isOutdated: Bool
     let isInstalled: Bool
     let isCask: Bool
+    let isPinned: Bool
 
     var tap: String?
     var license: String?
@@ -38,6 +39,7 @@ struct BrewPackage: Identifiable, Hashable {
         isOutdated: Bool = false,
         isInstalled: Bool = true,
         isCask: Bool = false,
+        isPinned: Bool = false,
         tap: String? = nil,
         license: String? = nil,
         dependencies: [String] = [],
@@ -54,6 +56,7 @@ struct BrewPackage: Identifiable, Hashable {
         self.isOutdated = isOutdated
         self.isInstalled = isInstalled
         self.isCask = isCask
+        self.isPinned = isPinned
         self.tap = tap
         self.license = license
         self.dependencies = dependencies
@@ -62,7 +65,7 @@ struct BrewPackage: Identifiable, Hashable {
         self.kegOnly = kegOnly
     }
 
-    func withOutdated(_ outdated: Bool, installedVersion: String? = nil, latestVersion: String? = nil) -> BrewPackage {
+    func withOutdated(_ outdated: Bool, installedVersion: String? = nil, latestVersion: String? = nil, isPinned: Bool? = nil) -> BrewPackage {
         BrewPackage(
             name: name,
             fullName: fullName,
@@ -73,6 +76,28 @@ struct BrewPackage: Identifiable, Hashable {
             isOutdated: outdated,
             isInstalled: isInstalled,
             isCask: isCask,
+            isPinned: isPinned ?? self.isPinned,
+            tap: tap,
+            license: license,
+            dependencies: dependencies,
+            buildDependencies: buildDependencies,
+            aliases: aliases,
+            kegOnly: kegOnly
+        )
+    }
+
+    func withPinned(_ pinned: Bool) -> BrewPackage {
+        BrewPackage(
+            name: name,
+            fullName: fullName,
+            desc: desc,
+            homepage: homepage,
+            installedVersion: installedVersion,
+            latestVersion: latestVersion,
+            isOutdated: isOutdated,
+            isInstalled: isInstalled,
+            isCask: isCask,
+            isPinned: pinned,
             tap: tap,
             license: license,
             dependencies: dependencies,

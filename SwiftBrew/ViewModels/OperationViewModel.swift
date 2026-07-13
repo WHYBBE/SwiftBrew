@@ -5,12 +5,18 @@ enum BrewOperation: String, CaseIterable {
     case update
     case upgrade
     case doctor
+    case cleanup
+    case leaves
+    case autoremove
 
     var displayName: String {
         switch self {
         case .update: return L10n.opUpdate
         case .upgrade: return L10n.opUpgrade
         case .doctor: return L10n.opDoctor
+        case .cleanup: return L10n.opCleanup
+        case .leaves: return L10n.opLeaves
+        case .autoremove: return L10n.opAutoremove
         }
     }
 
@@ -19,6 +25,9 @@ enum BrewOperation: String, CaseIterable {
         case .update: return L10n.opUpdateDesc
         case .upgrade: return L10n.opUpgradeDesc
         case .doctor: return L10n.opDoctorDesc
+        case .cleanup: return L10n.opCleanupDesc
+        case .leaves: return L10n.opLeavesDesc
+        case .autoremove: return L10n.opAutoremoveDesc
         }
     }
 
@@ -27,6 +36,9 @@ enum BrewOperation: String, CaseIterable {
         case .update: return "arrow.triangle.2.circlepath"
         case .upgrade: return "arrow.up.circle"
         case .doctor: return "stethoscope"
+        case .cleanup: return "trash"
+        case .leaves: return "leaf"
+        case .autoremove: return "scissors"
         }
     }
 
@@ -35,6 +47,9 @@ enum BrewOperation: String, CaseIterable {
         case .update: return .blue
         case .upgrade: return .green
         case .doctor: return .orange
+        case .cleanup: return .purple
+        case .leaves: return .mint
+        case .autoremove: return .red
         }
     }
 }
@@ -47,6 +62,8 @@ class OperationViewModel: ObservableObject {
 
     @Published var verboseOutput = false
     @Published var greedyUpgrade = false
+    @Published var cleanupDryRun = true
+    @Published var autoremoveDryRun = true
 
     @Published var outdatedPackages: [OutdatedPackage] = []
     @Published var selectedForUpgrade: Set<String> = []
@@ -148,6 +165,88 @@ class OperationViewModel: ObservableObject {
         case .doctor:
             let stream = brewService.doctorStreaming(proxySettings: proxySettings, verbose: verbose)
             runStreaming(stream) { }
+
+        case .cleanup:
+            let stream = brewService.cleanupStreaming(
+                proxySettings: proxySettings,
+                dryRun: cleanupDryRun,
+                verbose: verbose
+            )
+            runStreaming(stream) { }
+
+        case .leaves:
+            let stream = brewService.leavesStreaming(proxySettings: proxySettings)
+            runStreaming(stream) { }
+
+        case .autoremove:
+            let stream = brewService.autoremoveStreaming(
+                proxySettings: proxySettings,
+                dryRun: autoremoveDryRun
+            )
+            runStreaming(stream) {
+                Task { await self.loadOutdated() }
+            }
+        }
+    }
+
+    func pinSelected() {
+        let names = selectedForUpgrade.sorted().filter { name in
+            outdatedPackages.contains { $0.name == name && !$0.isCask && !$0.pinned }
+        }
+        guard runningOp == nil, !names.isEmpty else { return }
+        runningOp = .update
+        outputText = ""
+        errorMessage = nil
+        // pin one-by-one in a single stream sequence is awkward; pin first then rest via sequential tasks
+        currentTask = Task {
+            for name in names {
+                outputText += "$ brew pin \(name)\n"
+                let stream = brewService.pinStreaming(name: name, proxySettings: proxySettings)
+                do {
+                    for try await chunk in stream {
+                        outputText += chunk
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
+                    runningOp = nil
+                    return
+                }
+            }
+            await brewService.invalidateCache()
+            PackageChangeCenter.post()
+            selectedForUpgrade.removeAll()
+            await loadOutdated()
+            runningOp = nil
+        }
+    }
+
+    func unpinSelected() {
+        let names = selectedForUpgrade.sorted().filter { name in
+            outdatedPackages.contains { $0.name == name && !$0.isCask && $0.pinned }
+        }
+        guard runningOp == nil, !names.isEmpty else { return }
+        runningOp = .update
+        outputText = ""
+        errorMessage = nil
+        currentTask = Task {
+            for name in names {
+                outputText += "$ brew unpin \(name)\n"
+                let stream = brewService.unpinStreaming(name: name, proxySettings: proxySettings)
+                do {
+                    for try await chunk in stream {
+                        outputText += chunk
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
+                    runningOp = nil
+                    return
+                }
+            }
+            await brewService.invalidateCache()
+            PackageChangeCenter.post()
+            selectedForUpgrade.removeAll()
+            await loadOutdated()
+            runningOp = nil
         }
     }
 
@@ -243,7 +342,6 @@ class OperationViewModel: ObservableObject {
     }
 
     func openSystemSettings() {
-        // Privacy & Security pane (users often fix app permissions here).
         if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
             NSWorkspace.shared.open(url)
         } else if let fallback = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {

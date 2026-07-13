@@ -161,6 +161,17 @@ enum L10n {
     static var opUpgradeDesc: String { isZH ? "升级所有过时的包" : "Upgrade all outdated packages" }
     static var opDoctor: String { isZH ? "诊断" : "Doctor" }
     static var opDoctorDesc: String { isZH ? "检查 Homebrew 安装问题" : "Check Homebrew installation for issues" }
+    static var opCleanup: String { isZH ? "清理" : "Cleanup" }
+    static var opCleanupDesc: String { isZH ? "清理旧版本与下载缓存" : "Remove old versions and download cache" }
+    static var opLeaves: String { isZH ? "叶子包" : "Leaves" }
+    static var opLeavesDesc: String { isZH ? "列出未被依赖的已安装包" : "List installed packages that nothing depends on" }
+    static var opAutoremove: String { isZH ? "自动移除" : "Autoremove" }
+    static var opAutoremoveDesc: String { isZH ? "移除不再需要的依赖" : "Remove unused dependencies" }
+    static var dryRun: String { isZH ? "仅预览" : "Dry Run" }
+    static var reinstall: String { isZH ? "重装" : "Reinstall" }
+    static var pin: String { isZH ? "固定版本" : "Pin" }
+    static var unpin: String { isZH ? "取消固定" : "Unpin" }
+    static var pinned: String { isZH ? "已固定" : "Pinned" }
 
     // MARK: - Operations - Upgrade
     static var greedy: String { isZH ? "含自动更新" : "Greedy" }
