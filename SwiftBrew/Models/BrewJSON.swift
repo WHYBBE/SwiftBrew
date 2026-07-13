@@ -96,21 +96,7 @@ struct BrewCaskJSON: Decodable {
     }
 
     func toSearchPackage() -> BrewPackage {
-        let pkgName = token ?? fullToken ?? fullName ?? ""
-        let full = fullToken ?? fullName ?? pkgName
-        return BrewPackage(
-            name: pkgName,
-            fullName: full,
-            desc: desc,
-            homepage: homepage,
-            installedVersion: nil,
-            latestVersion: version,
-            isOutdated: false,
-            isInstalled: false,
-            isCask: true,
-            tap: tap,
-            aliases: name ?? []
-        )
+        toPackage(isInstalledHint: false)
     }
 }
 

@@ -256,22 +256,28 @@ extension BrewService {
         let output = try await runProcess(args, proxySettings: proxySettings, taskID: nextProcessID("search_info"))
         let info = try BrewJSONDecoder.decode(BrewInfoJSON.self, from: output)
         var packages: [BrewPackage] = []
+        // Install state is merged later from the local installed snapshot.
         packages.append(contentsOf: info.formulae.map {
             BrewPackage(
                 name: $0.name,
                 fullName: $0.fullName ?? $0.name,
                 desc: $0.desc,
                 homepage: $0.homepage,
-                installedVersion: nil,
+                installedVersion: $0.installed?.first?.version,
                 latestVersion: $0.versions?.stable,
-                isOutdated: false,
+                isOutdated: $0.outdated ?? false,
                 isInstalled: !($0.installed?.isEmpty ?? true),
                 isCask: false,
                 isPinned: $0.pinned ?? false,
-                tap: $0.tap
+                tap: $0.tap,
+                license: $0.license,
+                dependencies: $0.dependencies ?? [],
+                buildDependencies: $0.buildDependencies ?? [],
+                aliases: $0.aliases ?? [],
+                kegOnly: $0.kegOnly ?? false
             )
         })
-        packages.append(contentsOf: info.casks.map { $0.toSearchPackage() })
+        packages.append(contentsOf: info.casks.map { $0.toPackage(isInstalledHint: false) })
         return packages
     }
 

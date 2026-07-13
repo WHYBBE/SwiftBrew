@@ -85,6 +85,7 @@ enum L10n {
     static var cask: String { isZH ? "Cask" : "Cask" }
     static var outdatedTag: String { isZH ? "可更新" : "outdated" }
     static var installed: String { isZH ? "已安装" : "Installed" }
+    static var notInstalled: String { isZH ? "未安装" : "Not installed" }
     static var description: String { isZH ? "描述" : "Description" }
     static var homepage: String { isZH ? "主页" : "Homepage" }
     static var version: String { isZH ? "版本" : "Version" }

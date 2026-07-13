@@ -107,6 +107,54 @@ struct BrewPackage: Identifiable, Hashable {
         )
     }
 
+    /// Merge local install state from an installed package snapshot (name + isCask match).
+    func withLocalInstallState(from installed: BrewPackage?) -> BrewPackage {
+        guard let installed else {
+            return BrewPackage(
+                name: name,
+                fullName: fullName,
+                desc: desc,
+                homepage: homepage,
+                installedVersion: nil,
+                latestVersion: latestVersion,
+                isOutdated: false,
+                isInstalled: false,
+                isCask: isCask,
+                isPinned: false,
+                tap: tap,
+                license: license,
+                dependencies: dependencies,
+                buildDependencies: buildDependencies,
+                aliases: aliases,
+                kegOnly: kegOnly
+            )
+        }
+        let outdated: Bool
+        if let local = installed.installedVersion, let latest = latestVersion ?? installed.latestVersion {
+            outdated = installed.isOutdated || local != latest
+        } else {
+            outdated = installed.isOutdated
+        }
+        return BrewPackage(
+            name: name,
+            fullName: fullName.isEmpty ? installed.fullName : fullName,
+            desc: desc ?? installed.desc,
+            homepage: homepage ?? installed.homepage,
+            installedVersion: installed.installedVersion,
+            latestVersion: latestVersion ?? installed.latestVersion,
+            isOutdated: outdated,
+            isInstalled: true,
+            isCask: isCask,
+            isPinned: installed.isPinned,
+            tap: tap ?? installed.tap,
+            license: license ?? installed.license,
+            dependencies: dependencies.isEmpty ? installed.dependencies : dependencies,
+            buildDependencies: buildDependencies.isEmpty ? installed.buildDependencies : buildDependencies,
+            aliases: aliases.isEmpty ? installed.aliases : aliases,
+            kegOnly: kegOnly || installed.kegOnly
+        )
+    }
+
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }

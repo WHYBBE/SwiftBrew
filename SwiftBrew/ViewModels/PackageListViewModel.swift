@@ -18,7 +18,7 @@ enum PackageFilter: String, CaseIterable {
 }
 
 @MainActor
-class PackageListViewModel: ObservableObject {
+class PackageListViewModel: ObservableObject, PackageActions {
     @Published var packages: [BrewPackage] = []
     @Published var filteredPackages: [BrewPackage] = []
     @Published var isLoading = false

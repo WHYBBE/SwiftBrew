@@ -1,9 +1,12 @@
 import SwiftUI
 
-struct PackageDetailView: View {
+struct PackageDetailView<Actions: PackageActions>: View {
     let package: BrewPackage
-    @ObservedObject var viewModel: PackageListViewModel
+    @ObservedObject var viewModel: Actions
     var isLoading: Bool = false
+    /// When false, show install for packages not yet on the system (search results).
+    var showInstallIfMissing: Bool = false
+
     @State private var reverseDeps: [String] = []
     @State private var loadingUses = false
 
@@ -105,7 +108,7 @@ struct PackageDetailView: View {
     private var statusSection: some View {
         GroupBox {
             HStack(spacing: 20) {
-                if let installed = package.installedVersion {
+                if package.isInstalled, let installed = package.installedVersion {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.installed)
                             .font(.caption)
@@ -114,27 +117,42 @@ struct PackageDetailView: View {
                             .font(.body.monospaced())
                             .fontWeight(.medium)
                     }
+                } else if !package.isInstalled {
+                    Text(L10n.notInstalled)
+                        .foregroundStyle(.secondary)
+                        .fontWeight(.medium)
                 }
 
-                if package.isOutdated, let latest = package.latestVersion {
-                    Image(systemName: "arrow.right")
-                        .foregroundStyle(.orange)
+                if package.isInstalled {
+                    if package.isOutdated, let latest = package.latestVersion {
+                        Image(systemName: "arrow.right")
+                            .foregroundStyle(.orange)
 
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.canUpgrade)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(latest)
+                                .font(.body.monospaced())
+                                .fontWeight(.medium)
+                                .foregroundStyle(.orange)
+                        }
+                    } else if !package.isOutdated {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(L10n.upToDate)
+                            .foregroundStyle(.green)
+                            .fontWeight(.medium)
+                    }
+                } else if let latest = package.latestVersion {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.canUpgrade)
+                        Text(L10n.version)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(latest)
                             .font(.body.monospaced())
                             .fontWeight(.medium)
-                            .foregroundStyle(.orange)
                     }
-                } else if !package.isOutdated {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    Text(L10n.upToDate)
-                        .foregroundStyle(.green)
-                        .fontWeight(.medium)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -156,9 +174,9 @@ struct PackageDetailView: View {
                     }
                 }
 
-                if let homepage = package.homepage {
+                if let homepage = package.homepage, let url = URL(string: homepage) {
                     LabeledContent(L10n.homepage) {
-                        Link(homepage, destination: URL(string: homepage)!)
+                        Link(homepage, destination: url)
                     }
                 }
 
@@ -271,6 +289,14 @@ struct PackageDetailView: View {
     private var actionSection: some View {
         GroupBox {
             HStack(spacing: 12) {
+                if !package.isInstalled && showInstallIfMissing {
+                    Button(action: { viewModel.install(package.name, isCask: package.isCask) }) {
+                        Label(L10n.install, systemImage: "plus.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(viewModel.isOperating)
+                }
+
                 if package.isInstalled {
                     Button(action: { viewModel.reinstall(package) }) {
                         Label(L10n.reinstall, systemImage: "arrow.clockwise")
@@ -294,7 +320,7 @@ struct PackageDetailView: View {
                         }
                     }
 
-                    Button(role: .destructive, action: { viewModel.requestUninstall(package) }) {
+                    Button(role: .destructive, action: { viewModel.requestUninstall(package, zap: false) }) {
                         Label(L10n.uninstall, systemImage: "trash")
                     }
                     .buttonStyle(.bordered)
