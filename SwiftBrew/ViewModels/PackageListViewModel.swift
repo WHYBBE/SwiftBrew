@@ -46,31 +46,33 @@ class PackageListViewModel: ObservableObject {
     func refresh() async {
         loadTask?.cancel()
         loadTask = Task {
-            await loadPackages()
+            await loadPackages(force: true)
         }
         await loadTask?.value
     }
 
-    func loadPackages() async {
+    func loadPackages(force: Bool = false) async {
         isLoading = true
         errorMessage = nil
 
-        switch appState.listMode {
-        case .fast:
-            packages = brewService.getInstalledPackagesFast(proxySettings: proxySettings)
+        do {
+            packages = try await brewService.getInstalledPackages(
+                proxySettings: proxySettings,
+                mode: appState.listMode,
+                force: force
+            )
             applyFilter()
-            isLoading = false
-        case .precise:
-            do {
-                packages = try await brewService.getInstalledPackagesViaBrew(proxySettings: proxySettings)
-                applyFilter()
-            } catch is CancellationError {
-                return
-            } catch {
-                errorMessage = error.localizedDescription
+            // Keep selection if package still exists
+            if let selected = selectedPackage,
+               let match = packages.first(where: { $0.id == selected.id }) {
+                selectedPackage = match
             }
-            isLoading = false
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
         }
+        isLoading = false
     }
 
     func selectPackage(_ pkg: BrewPackage) {
@@ -90,8 +92,11 @@ class PackageListViewModel: ObservableObject {
             do {
                 if let enriched = try await brewService.enrichPackageDetails(pkg.name, isCask: pkg.isCask, proxySettings: proxySettings) {
                     detailPackage = enriched
-                    if let idx = packages.firstIndex(where: { $0.name == pkg.name && $0.isCask == pkg.isCask }) {
+                    if let idx = packages.firstIndex(where: { $0.id == pkg.id }) {
                         packages[idx] = enriched
+                    }
+                    if selectedPackage?.id == pkg.id {
+                        selectedPackage = enriched
                     }
                     applyFilter()
                 }
@@ -105,7 +110,7 @@ class PackageListViewModel: ObservableObject {
         var result = packages
 
         switch filter {
-        case .all: result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .all: break
         case .formulae: result = result.filter { !$0.isCask }
         case .casks: result = result.filter { $0.isCask }
         }
@@ -114,6 +119,7 @@ class PackageListViewModel: ObservableObject {
             result = result.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
         }
 
+        result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         filteredPackages = result
     }
 
@@ -128,8 +134,13 @@ class PackageListViewModel: ObservableObject {
                 await brewService.invalidateCache()
                 operationOutput = output
                 showOutput = true
-                await loadPackages()
+                await loadPackages(force: true)
             } catch is CancellationError {
+                if !output.isEmpty {
+                    operationOutput = output + "\n[Cancelled]"
+                    showOutput = true
+                }
+            } catch let error as BrewError where error.isCancelled {
                 if !output.isEmpty {
                     operationOutput = output + "\n[Cancelled]"
                     showOutput = true
@@ -154,5 +165,21 @@ class PackageListViewModel: ObservableObject {
     func upgrade(_ pkg: BrewPackage) {
         let stream = brewService.upgradeStreaming(name: pkg.name, proxySettings: proxySettings)
         runOpStreaming(stream)
+    }
+
+    func cancelOperation() {
+        opTask?.cancel()
+        opTask = nil
+        Task {
+            await brewService.cancelAll()
+        }
+        isOperating = false
+    }
+}
+
+private extension BrewError {
+    var isCancelled: Bool {
+        if case .cancelled = self { return true }
+        return false
     }
 }

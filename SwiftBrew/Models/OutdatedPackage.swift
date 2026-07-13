@@ -1,7 +1,8 @@
 import Foundation
 
 struct OutdatedPackage: Identifiable, Hashable {
-    let id = UUID()
+    var id: String { "\(isCask ? "cask" : "formula"):\(name)" }
+
     let name: String
     let installedVersion: String
     let latestVersion: String

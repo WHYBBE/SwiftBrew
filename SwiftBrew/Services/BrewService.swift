@@ -4,31 +4,34 @@ actor BrewService {
     static let shared = BrewService()
 
     private let brewPath = "/opt/homebrew/bin/brew"
+    private let cellarPath = "/opt/homebrew/Cellar"
+    private let caskroomPath = "/opt/homebrew/Caskroom"
+
     private var cachedPackages: [BrewPackage]?
     private var cacheDate: Date?
     private let cacheTTL: TimeInterval = 120
 
     private var runningProcesses: [String: Process] = [:]
+    private var processCounter = 0
+
+    private func nextProcessID(_ prefix: String) -> String {
+        processCounter += 1
+        return "\(prefix)-\(processCounter)"
+    }
 
     private func createProcess(_ arguments: [String], proxySettings: ProxySettings) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: brewPath)
         process.arguments = arguments
-        let env = proxySettings.environmentVariables()
-        process.environment = env
+        process.environment = proxySettings.environmentVariables()
         return process
     }
 
     private func runProcess(_ arguments: [String], proxySettings: ProxySettings, taskID: String? = nil) async throws -> String {
         let process = createProcess(arguments, proxySettings: proxySettings)
-        if let id = taskID {
-            runningProcesses[id] = process
-        }
-        defer {
-            if let id = taskID {
-                runningProcesses.removeValue(forKey: id)
-            }
-        }
+        let id = taskID ?? nextProcessID("run")
+        runningProcesses[id] = process
+        defer { runningProcesses.removeValue(forKey: id) }
 
         let outPipe = Pipe()
         let errPipe = Pipe()
@@ -42,6 +45,10 @@ actor BrewService {
         process.waitUntilExit()
 
         if process.terminationStatus != 0 {
+            // Interrupted / terminated by cancel
+            if process.terminationStatus == 15 || process.terminationReason == .uncaughtSignal {
+                throw BrewError.cancelled
+            }
             let errMsg = String(data: errData, encoding: .utf8) ?? ""
             throw BrewError.executionFailed(errMsg)
         }
@@ -51,24 +58,44 @@ actor BrewService {
 
     typealias OutputStream = AsyncThrowingStream<String, Error>
 
-    nonisolated private func makeStreamingProcess(_ arguments: [String], proxySettings: ProxySettings) -> (Process, Pipe, Pipe) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/brew")
-        process.arguments = arguments
-        process.environment = proxySettings.environmentVariables()
+    /// Register a streaming process so `cancelAll` can terminate it.
+    private func registerProcess(_ process: Process, id: String) {
+        runningProcesses[id] = process
+    }
 
+    private func unregisterProcess(id: String) {
+        runningProcesses.removeValue(forKey: id)
+    }
+
+    private func streamOutput(
+        arguments: [String],
+        proxySettings: ProxySettings,
+        taskPrefix: String
+    ) -> OutputStream {
+        let process = createProcess(arguments, proxySettings: proxySettings)
         let outPipe = Pipe()
         let errPipe = Pipe()
         process.standardOutput = outPipe
         process.standardError = errPipe
 
-        return (process, outPipe, errPipe)
-    }
+        return AsyncThrowingStream { continuation in
+            let processID = UUID().uuidString
+            let box = ProcessBox(process: process)
 
-    nonisolated private func streamOutput(process: Process, outPipe: Pipe, errPipe: Pipe) -> OutputStream {
-        AsyncThrowingStream { continuation in
+            Task { await self.registerProcess(process, id: processID) }
+
+            continuation.onTermination = { @Sendable _ in
+                if process.isRunning {
+                    process.terminate()
+                }
+                Task { await self.unregisterProcess(id: processID) }
+            }
+
+
             let outFH = outPipe.fileHandleForReading
             let errFH = errPipe.fileHandleForReading
+            let errLock = NSLock()
+            let errBox = StringBox()
 
             outFH.readabilityHandler = { handle in
                 let data = handle.availableData
@@ -81,7 +108,6 @@ actor BrewService {
                 }
             }
 
-            var errOutput = ""
             errFH.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty {
@@ -89,7 +115,9 @@ actor BrewService {
                     return
                 }
                 if let text = String(data: data, encoding: .utf8) {
-                    errOutput += text
+                    errLock.lock()
+                    errBox.value += text
+                    errLock.unlock()
                     continuation.yield(text)
                 }
             }
@@ -97,30 +125,47 @@ actor BrewService {
             do {
                 try process.run()
             } catch {
+                Task { await self.unregisterProcess(id: processID) }
                 continuation.finish(throwing: error)
                 return
             }
 
-            process.waitUntilExit()
+            // Wait off the main thread without blocking the actor forever via a detached wait.
+            DispatchQueue.global(qos: .userInitiated).async {
+                process.waitUntilExit()
 
-            outFH.readabilityHandler = nil
-            errFH.readabilityHandler = nil
+                outFH.readabilityHandler = nil
+                errFH.readabilityHandler = nil
 
-            let remainingOut = outFH.readDataToEndOfFile()
-            if let text = String(data: remainingOut, encoding: .utf8), !text.isEmpty {
-                continuation.yield(text)
-            }
+                let remainingOut = outFH.readDataToEndOfFile()
+                if let text = String(data: remainingOut, encoding: .utf8), !text.isEmpty {
+                    continuation.yield(text)
+                }
 
-            let remainingErr = errFH.readDataToEndOfFile()
-            if let text = String(data: remainingErr, encoding: .utf8), !text.isEmpty {
-                errOutput += text
-                continuation.yield(text)
-            }
+                let remainingErr = errFH.readDataToEndOfFile()
+                if let text = String(data: remainingErr, encoding: .utf8), !text.isEmpty {
+                    errLock.lock()
+                    errBox.value += text
+                    errLock.unlock()
+                    continuation.yield(text)
+                }
 
-            if process.terminationStatus != 0 {
-                continuation.finish(throwing: BrewError.executionFailed(errOutput))
-            } else {
-                continuation.finish()
+                Task {
+                    await self.unregisterProcess(id: processID)
+                }
+
+                // Suppress unused warning for box (keeps process retained until wait finishes)
+                _ = box
+
+                if process.terminationStatus != 0 {
+                    if process.terminationStatus == 15 || process.terminationReason == .uncaughtSignal {
+                        continuation.finish(throwing: BrewError.cancelled)
+                    } else {
+                        continuation.finish(throwing: BrewError.executionFailed(errBox.value))
+                    }
+                } else {
+                    continuation.finish()
+                }
             }
         }
     }
@@ -134,11 +179,45 @@ actor BrewService {
         runningProcesses.removeAll()
     }
 
-    nonisolated func getInstalledPackagesFast(proxySettings: ProxySettings) -> [BrewPackage] {
+    // MARK: - Cache
+
+    func invalidateCache() {
+        cachedPackages = nil
+        cacheDate = nil
+    }
+
+    private func isCacheValid() -> Bool {
+        guard let cacheDate, cachedPackages != nil else { return false }
+        return Date().timeIntervalSince(cacheDate) < cacheTTL
+    }
+
+    /// Returns installed packages, using a short-lived cache unless `force` is true.
+    func getInstalledPackages(proxySettings: ProxySettings, mode: ListMode, force: Bool = false) async throws -> [BrewPackage] {
+        if !force, isCacheValid(), let cached = cachedPackages {
+            return cached
+        }
+
+        let packages: [BrewPackage]
+        switch mode {
+        case .fast:
+            packages = getInstalledPackagesFast()
+        case .precise:
+            packages = try await getInstalledPackagesViaBrew(proxySettings: proxySettings)
+        }
+
+        cachedPackages = packages
+        cacheDate = Date()
+        return packages
+    }
+
+    nonisolated func getInstalledPackagesFast(proxySettings: ProxySettings = ProxySettings()) -> [BrewPackage] {
+        getInstalledPackagesFast()
+    }
+
+    nonisolated private func getInstalledPackagesFast() -> [BrewPackage] {
         let fm = FileManager.default
         var packages: [BrewPackage] = []
 
-        let cellarPath = "/opt/homebrew/Cellar"
         if let cellarContents = try? fm.contentsOfDirectory(atPath: cellarPath) {
             for name in cellarContents {
                 guard !name.hasPrefix(".") else { continue }
@@ -163,7 +242,6 @@ actor BrewService {
             }
         }
 
-        let caskroomPath = "/opt/homebrew/Caskroom"
         if let caskroomContents = try? fm.contentsOfDirectory(atPath: caskroomPath) {
             for name in caskroomContents {
                 let pkgPath = caskroomPath + "/" + name
@@ -173,7 +251,7 @@ actor BrewService {
                 let attrs = try? fm.attributesOfItem(atPath: pkgPath)
                 let isSymlink = (attrs?[.type] as? FileAttributeType) == .typeSymbolicLink
                 if isSymlink, let dest = try? fm.destinationOfSymbolicLink(atPath: pkgPath) {
-                    resolvedPath = dest
+                    resolvedPath = dest.hasPrefix("/") ? dest : ((pkgPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent(dest)
                 }
 
                 guard fm.fileExists(atPath: resolvedPath, isDirectory: &isDir), isDir.boolValue else { continue }
@@ -194,8 +272,12 @@ actor BrewService {
     }
 
     func getInstalledPackagesViaBrew(proxySettings: ProxySettings) async throws -> [BrewPackage] {
-        async let formulaeOutput = runProcess(["list", "--formula", "--versions"], proxySettings: proxySettings, taskID: "brew_f")
-        async let casksOutput = runProcess(["list", "--cask", "--versions"], proxySettings: proxySettings, taskID: "brew_c")
+        if isCacheValid(), let cached = cachedPackages {
+            return cached
+        }
+
+        async let formulaeOutput = runProcess(["list", "--formula", "--versions"], proxySettings: proxySettings, taskID: nextProcessID("list_f"))
+        async let casksOutput = runProcess(["list", "--cask", "--versions"], proxySettings: proxySettings, taskID: nextProcessID("list_c"))
 
         let (formulae, casks) = try await (formulaeOutput, casksOutput)
 
@@ -223,11 +305,13 @@ actor BrewService {
             ))
         }
 
+        cachedPackages = packages
+        cacheDate = Date()
         return packages
     }
 
     func enrichPackageDetails(_ name: String, isCask: Bool, proxySettings: ProxySettings) async throws -> BrewPackage? {
-        let output = try await runProcess(["info", "--json=v2", name], proxySettings: proxySettings, taskID: "enrich")
+        let output = try await runProcess(["info", "--json=v2", name], proxySettings: proxySettings, taskID: nextProcessID("enrich"))
 
         guard let data = output.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -254,7 +338,7 @@ actor BrewService {
             return BrewPackage(
                 name: name, fullName: fullName, desc: desc, homepage: homepage,
                 installedVersion: installedVersion, latestVersion: stable,
-                isOutdated: outdated, isInstalled: installed != nil, isCask: false,
+                isOutdated: outdated, isInstalled: installed != nil && !(installed?.isEmpty ?? true), isCask: false,
                 tap: tap, license: license, dependencies: deps,
                 buildDependencies: buildDeps, aliases: aliases, kegOnly: kegOnly
             )
@@ -269,11 +353,12 @@ actor BrewService {
             let version = c["version"] as? String
             let appName = (c["name"] as? [String])?.first
             let outdated = c["outdated"] as? Bool ?? false
+            let installed = c["installed"] as? String
 
             return BrewPackage(
                 name: name, fullName: fullName, desc: desc, homepage: homepage,
-                installedVersion: version, latestVersion: version,
-                isOutdated: outdated, isInstalled: true, isCask: true,
+                installedVersion: installed ?? version, latestVersion: version,
+                isOutdated: outdated, isInstalled: installed != nil || version != nil, isCask: true,
                 tap: tap, aliases: appName.map { [$0] } ?? []
             )
         }
@@ -282,7 +367,7 @@ actor BrewService {
     }
 
     func searchPackages(query: String, proxySettings: ProxySettings) async throws -> [BrewPackage] {
-        let output = try await runProcess(["search", "--json=v2", query], proxySettings: proxySettings, taskID: "search")
+        let output = try await runProcess(["search", "--json=v2", query], proxySettings: proxySettings, taskID: nextProcessID("search"))
 
         guard let data = output.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -311,7 +396,7 @@ actor BrewService {
         if let casks = json["casks"] as? [[String: Any]] {
             for c in casks {
                 let name = c["token"] as? String ?? ""
-                let fullName = c["full_name"] as? String ?? name
+                let fullName = (c["full_token"] as? String) ?? (c["full_name"] as? String) ?? name
                 let desc = c["desc"] as? String
                 let homepage = c["homepage"] as? String
                 let version = c["version"] as? String
@@ -331,36 +416,31 @@ actor BrewService {
         var args = ["install"]
         if isCask { args.append("--cask") }
         args.append(name)
-        let (p, o, e) = makeStreamingProcess(args, proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "install")
     }
 
     nonisolated func uninstallStreaming(name: String, isCask: Bool, proxySettings: ProxySettings) -> OutputStream {
         var args = ["uninstall"]
         if isCask { args.append("--cask") }
         args.append(name)
-        let (p, o, e) = makeStreamingProcess(args, proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "uninstall")
     }
 
     nonisolated func upgradeStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
-        let (p, o, e) = makeStreamingProcess(["upgrade", name], proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        streamViaShared(arguments: ["upgrade", name], proxySettings: proxySettings, taskPrefix: "upgrade")
     }
 
     nonisolated func updateBrewStreaming(proxySettings: ProxySettings, verbose: Bool = false) -> OutputStream {
         var args = ["update"]
         if verbose { args.append("-v") }
-        let (p, o, e) = makeStreamingProcess(args, proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "update")
     }
 
     nonisolated func upgradeAllStreaming(proxySettings: ProxySettings, greedy: Bool = false, verbose: Bool = false) -> OutputStream {
         var args = ["upgrade"]
         if greedy { args.append("--greedy") }
         if verbose { args.append("-v") }
-        let (p, o, e) = makeStreamingProcess(args, proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "upgrade_all")
     }
 
     nonisolated func upgradeSelectedStreaming(names: [String], greedy: Bool = false, verbose: Bool = false, proxySettings: ProxySettings) -> OutputStream {
@@ -368,21 +448,39 @@ actor BrewService {
         if greedy { args.append("--greedy") }
         if verbose { args.append("-v") }
         args.append(contentsOf: names)
-        let (p, o, e) = makeStreamingProcess(args, proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "upgrade_sel")
     }
 
     nonisolated func doctorStreaming(proxySettings: ProxySettings, verbose: Bool = false) -> OutputStream {
         var args = ["doctor"]
         if verbose { args.append("-v") }
-        let (p, o, e) = makeStreamingProcess(args, proxySettings: proxySettings)
-        return streamOutput(process: p, outPipe: o, errPipe: e)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "doctor")
+    }
+
+    nonisolated private func streamViaShared(arguments: [String], proxySettings: ProxySettings, taskPrefix: String) -> OutputStream {
+        AsyncThrowingStream { continuation in
+            Task {
+                let stream = await BrewService.shared.streamOutput(
+                    arguments: arguments,
+                    proxySettings: proxySettings,
+                    taskPrefix: taskPrefix
+                )
+                do {
+                    for try await chunk in stream {
+                        continuation.yield(chunk)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
     }
 
     func getOutdatedPackages(proxySettings: ProxySettings, greedy: Bool = false) async throws -> [OutdatedPackage] {
         var args = ["outdated", "--json=v2"]
         if greedy { args.append("--greedy") }
-        let output = try await runProcess(args, proxySettings: proxySettings, taskID: "outdated")
+        let output = try await runProcess(args, proxySettings: proxySettings, taskID: nextProcessID("outdated"))
 
         guard let data = output.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -425,17 +523,20 @@ actor BrewService {
         return packages
     }
 
-    func invalidateCache() {
-        cachedPackages = nil
-        cacheDate = nil
-    }
-
     func getDependencyGraph(proxySettings: ProxySettings) async throws -> [DependencyNode] {
-        async let formulaDepsOutput = runProcess(["deps", "--1", "--installed", "--formula"], proxySettings: proxySettings, taskID: "deps_f")
-        async let caskDepsOutput = runProcess(["deps", "--1", "--installed", "--cask"], proxySettings: proxySettings, taskID: "deps_c")
-        async let installed = getInstalledPackagesFast(proxySettings: proxySettings)
+        async let formulaDepsOutput = runProcess(["deps", "--1", "--installed", "--formula"], proxySettings: proxySettings, taskID: nextProcessID("deps_f"))
+        async let caskDepsOutput = runProcess(["deps", "--1", "--installed", "--cask"], proxySettings: proxySettings, taskID: nextProcessID("deps_c"))
 
-        let (formulaDepsRaw, caskDepsRaw, packages) = try await (formulaDepsOutput, caskDepsOutput, installed)
+        let packages: [BrewPackage]
+        if isCacheValid(), let cached = cachedPackages {
+            packages = cached
+        } else {
+            packages = getInstalledPackagesFast()
+            cachedPackages = packages
+            cacheDate = Date()
+        }
+
+        let (formulaDepsRaw, caskDepsRaw) = try await (formulaDepsOutput, caskDepsOutput)
 
         var depMap: [String: [String]] = [:]
 
@@ -461,15 +562,28 @@ actor BrewService {
             pkg.installedVersion.map { (pkg.name, $0) }
         })
 
-        var visited = Set<String>()
+        func buildNode(name: String, path: [String]) -> DependencyNode {
+            let pathKey = (path + [name]).joined(separator: ">")
+            // Cycle: stop expanding this branch
+            if path.contains(name) {
+                return DependencyNode(
+                    id: pathKey,
+                    name: name,
+                    isCask: isCaskMap[name] ?? false,
+                    version: versionMap[name],
+                    children: [],
+                    systemDependencies: []
+                )
+            }
 
-        func buildNode(name: String) -> DependencyNode {
+            let nextPath = path + [name]
             let deps = depMap[name] ?? []
             let childDeps = deps.filter { installedNames.contains($0) }
             let systemDeps = deps.filter { !installedNames.contains($0) }
-            let children = childDeps.map { buildNode(name: $0) }
+            let children = childDeps.map { buildNode(name: $0, path: nextPath) }
 
             return DependencyNode(
+                id: pathKey,
                 name: name,
                 isCask: isCaskMap[name] ?? false,
                 version: versionMap[name],
@@ -480,10 +594,20 @@ actor BrewService {
 
         let sortedPackages = packages.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return sortedPackages.map { pkg in
-            visited.removeAll()
-            return buildNode(name: pkg.name)
+            buildNode(name: pkg.name, path: [])
         }
     }
+}
+
+// MARK: - Helpers for stream concurrency
+
+private final class ProcessBox: @unchecked Sendable {
+    let process: Process
+    init(process: Process) { self.process = process }
+}
+
+private final class StringBox: @unchecked Sendable {
+    var value = ""
 }
 
 enum BrewError: LocalizedError {

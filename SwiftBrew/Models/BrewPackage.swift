@@ -1,7 +1,9 @@
 import Foundation
 
 struct BrewPackage: Identifiable, Hashable {
-    let id = UUID()
+    /// Stable across reloads / enrich so list selection and focus survive updates.
+    var id: String { "\(isCask ? "cask" : "formula"):\(name)" }
+
     let name: String
     let fullName: String
     let desc: String?
@@ -61,11 +63,10 @@ struct BrewPackage: Identifiable, Hashable {
     }
 
     func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(isCask)
+        hasher.combine(id)
     }
 
     static func == (lhs: BrewPackage, rhs: BrewPackage) -> Bool {
-        lhs.name == rhs.name && lhs.isCask == rhs.isCask
+        lhs.id == rhs.id
     }
 }
