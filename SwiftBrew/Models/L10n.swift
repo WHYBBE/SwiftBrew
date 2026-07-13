@@ -114,6 +114,7 @@ enum L10n {
     static var searching: String { isZH ? "搜索中..." : "Searching..." }
     static var noResults: String { isZH ? "无结果" : "No Results" }
     static var noResultsDesc: String { isZH ? "未找到" : "No packages found for" }
+    static var searchDetailHint: String { isZH ? "在左侧选择一个搜索结果查看详情" : "Select a search result on the left to view details" }
     static var type: String { isZH ? "类型" : "Type" }
 
     // MARK: - Settings

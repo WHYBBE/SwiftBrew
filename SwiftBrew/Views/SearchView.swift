@@ -9,6 +9,8 @@ struct SearchView: View {
     }
 
     @State private var searchField = ""
+    /// Keep sidebar width stable; never collapse the column.
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,49 +19,13 @@ struct SearchView: View {
 
             Divider()
 
-            ZStack {
-                NavigationSplitView {
-                    resultsSidebar
-                } detail: {
-                    detailPane
-                }
-                .opacity(viewModel.results.isEmpty && !viewModel.isSearching ? 0 : 1)
-                .allowsHitTesting(!(viewModel.results.isEmpty && !viewModel.isSearching))
-
-                if viewModel.isSearching && viewModel.results.isEmpty {
-                    ProgressView(L10n.searching)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(nsColor: .windowBackgroundColor).opacity(0.85))
-                } else if viewModel.results.isEmpty && !viewModel.isSearching {
-                    if searchField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        ContentUnavailableView(
-                            L10n.search,
-                            systemImage: "magnifyingglass",
-                            description: Text(L10n.searchPackages)
-                        )
-                    } else {
-                        ContentUnavailableView(
-                            L10n.noResults,
-                            systemImage: "magnifyingglass",
-                            description: Text("\(L10n.noResultsDesc) \"\(searchField)\"")
-                        )
-                    }
-                }
-
-                if viewModel.isSearching && !viewModel.results.isEmpty {
-                    VStack {
-                        ProgressView()
-                            .controlSize(.small)
-                            .padding(8)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .padding()
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .allowsHitTesting(false)
-                }
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                resultsSidebar
+                    .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
+            } detail: {
+                detailPane
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationSplitViewStyle(.balanced)
         }
         .task {
             await viewModel.prepare()
@@ -95,6 +61,7 @@ struct SearchView: View {
                     Task { await viewModel.search() }
                 }
 
+            // Fixed width slot so cancel does not reflow the bar.
             Button(L10n.cancel) {
                 viewModel.cancelSearch()
             }
@@ -112,18 +79,75 @@ struct SearchView: View {
     }
 
     private var resultsSidebar: some View {
-        List(viewModel.results, selection: $viewModel.selectedPackage) { pkg in
-            SearchResultRow(package: pkg)
-                .tag(pkg)
-                .contentShape(Rectangle())
+        VStack(spacing: 0) {
+            if viewModel.isSearching {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(L10n.searching)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                Divider()
+            }
+
+            if viewModel.results.isEmpty {
+                sidebarEmptyState
+            } else {
+                List(viewModel.results, selection: $viewModel.selectedPackage) { pkg in
+                    SearchResultRow(package: pkg)
+                        .tag(pkg)
+                        .contentShape(Rectangle())
+                }
+                .listStyle(.sidebar)
+            }
         }
-        .listStyle(.sidebar)
-        .frame(minWidth: 260)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: viewModel.selectedPackage) { _, newPkg in
             if let pkg = newPkg {
                 viewModel.selectPackage(pkg)
             }
         }
+        // Force column to stay visible if the system tries to collapse it.
+        .onChange(of: columnVisibility) { _, newValue in
+            if newValue != .all {
+                columnVisibility = .all
+            }
+        }
+    }
+
+    private var sidebarEmptyState: some View {
+        VStack(spacing: 10) {
+            Spacer(minLength: 24)
+            if viewModel.isSearching {
+                ProgressView()
+                    .controlSize(.regular)
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.tertiary)
+                if searchField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(L10n.searchPackages)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Text(L10n.noResults)
+                        .font(.callout.weight(.medium))
+                    Text("\(L10n.noResultsDesc) \"\(searchField)\"")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(16)
     }
 
     private var detailPane: some View {
@@ -139,10 +163,11 @@ struct SearchView: View {
                 ContentUnavailableView(
                     L10n.selectPackage,
                     systemImage: "cube.box",
-                    description: Text(L10n.searchPackages)
+                    description: Text(L10n.searchDetailHint)
                 )
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
