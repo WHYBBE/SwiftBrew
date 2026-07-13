@@ -24,17 +24,21 @@ macOS 上的 [Homebrew](https://brew.sh) 图形化管理工具，基于 SwiftUI�
 
 ## 构建与运行
 
-```bash
-open SwiftBrew.xcodeproj
-```
-
-在 Xcode 中选择目标 **SwiftBrew**，⌘R 运行。
-
-或使用命令行：
+### Swift Package Manager
 
 ```bash
-xcodebuild -project SwiftBrew.xcodeproj -scheme SwiftBrew -configuration Debug
+swift build
+swift run SwiftBrew
 ```
+
+### Xcode
+
+```bash
+open Package.swift
+# 或: open SwiftBrew.xcodeproj
+```
+
+选择目标 **SwiftBrew**，⌘R 运行。
 
 ## 项目结构
 

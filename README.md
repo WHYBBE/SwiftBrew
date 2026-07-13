@@ -24,17 +24,21 @@ A native macOS GUI for [Homebrew](https://brew.sh), built with SwiftUI.
 
 ## Build & Run
 
-```bash
-open SwiftBrew.xcodeproj
-```
-
-Select the **SwiftBrew** scheme in Xcode and press ⌘R.
-
-Or from the command line:
+### Swift Package Manager
 
 ```bash
-xcodebuild -project SwiftBrew.xcodeproj -scheme SwiftBrew -configuration Debug
+swift build
+swift run SwiftBrew
 ```
+
+### Xcode
+
+```bash
+open Package.swift
+# or: open SwiftBrew.xcodeproj
+```
+
+Select the **SwiftBrew** scheme and press ⌘R.
 
 ## Project Layout
 
