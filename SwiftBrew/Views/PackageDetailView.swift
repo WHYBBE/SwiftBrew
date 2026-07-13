@@ -107,51 +107,53 @@ struct PackageDetailView<Actions: PackageActions>: View {
 
     private var statusSection: some View {
         GroupBox {
-            HStack(spacing: 20) {
-                if package.isInstalled, let installed = package.installedVersion {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 24) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.installed)
+                        Text(L10n.localVersion)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(installed)
-                            .font(.body.monospaced())
-                            .fontWeight(.medium)
-                    }
-                } else if !package.isInstalled {
-                    Text(L10n.notInstalled)
-                        .foregroundStyle(.secondary)
-                        .fontWeight(.medium)
-                }
-
-                if package.isInstalled {
-                    if package.isOutdated, let latest = package.latestVersion {
-                        Image(systemName: "arrow.right")
-                            .foregroundStyle(.orange)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.canUpgrade)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(latest)
+                        if package.isInstalled, let installed = package.installedVersion {
+                            Text(installed)
                                 .font(.body.monospaced())
                                 .fontWeight(.medium)
-                                .foregroundStyle(.orange)
+                        } else {
+                            Text(L10n.notInstalled)
+                                .font(.body)
+                                .fontWeight(.medium)
+                                .foregroundStyle(.secondary)
                         }
-                    } else if !package.isOutdated {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                        Text(L10n.upToDate)
-                            .foregroundStyle(.green)
-                            .fontWeight(.medium)
                     }
-                } else if let latest = package.latestVersion {
+
+                    Image(systemName: "arrow.right")
+                        .foregroundStyle(.tertiary)
+
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.version)
+                        Text(L10n.repoVersion)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(latest)
+                        Text(package.latestVersion ?? "-")
                             .font(.body.monospaced())
                             .fontWeight(.medium)
+                            .foregroundStyle(package.isOutdated ? .orange : .primary)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if package.isInstalled {
+                        if package.isOutdated {
+                            Label(L10n.canUpgrade, systemImage: "arrow.up.circle.fill")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(.orange)
+                        } else {
+                            Label(L10n.upToDate, systemImage: "checkmark.circle.fill")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(.green)
+                        }
+                    } else {
+                        Label(L10n.notInstalled, systemImage: "circle.dashed")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -180,7 +182,12 @@ struct PackageDetailView<Actions: PackageActions>: View {
                     }
                 }
 
-                LabeledContent(L10n.version, value: package.displayVersion)
+                if package.isInstalled, let local = package.installedVersion {
+                    LabeledContent(L10n.localVersion, value: local)
+                }
+                if let latest = package.latestVersion {
+                    LabeledContent(L10n.repoVersion, value: latest)
+                }
                 LabeledContent(L10n.fullName, value: package.fullName)
 
                 if let tap = package.tap {

@@ -89,6 +89,8 @@ enum L10n {
     static var description: String { isZH ? "描述" : "Description" }
     static var homepage: String { isZH ? "主页" : "Homepage" }
     static var version: String { isZH ? "版本" : "Version" }
+    static var localVersion: String { isZH ? "本机版本" : "Local Version" }
+    static var repoVersion: String { isZH ? "仓库版本" : "Repo Version" }
     static var fullName: String { isZH ? "完整名称" : "Full Name" }
     static var packageInfo: String { isZH ? "包信息" : "Package Info" }
     static var actions: String { isZH ? "操作" : "Actions" }

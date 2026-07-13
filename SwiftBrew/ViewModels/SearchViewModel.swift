@@ -73,17 +73,25 @@ class SearchViewModel: ObservableObject, PackageActions {
     }
 
     private func reapplyInstallStateToResults() {
-        results = mergeInstallState(results)
+        results = sortSearchResults(mergeInstallState(results))
         if let selected = selectedPackage {
             let merged = selected.withLocalInstallState(from: installedByID[selected.id])
             selectedPackage = merged
             if detailPackage?.id == merged.id {
                 detailPackage = merged.withLocalInstallState(from: installedByID[merged.id])
-                // keep enriched fields from detail if present
                 if let detail = detailPackage, detail.desc != nil {
                     detailPackage = detail.withLocalInstallState(from: installedByID[detail.id]).mergingDetails(from: detail)
                 }
             }
+        }
+    }
+
+    /// Installed packages first, then outdated, then alphabetical.
+    private func sortSearchResults(_ packages: [BrewPackage]) -> [BrewPackage] {
+        packages.sorted { a, b in
+            if a.isInstalled != b.isInstalled { return a.isInstalled && !b.isInstalled }
+            if a.isOutdated != b.isOutdated { return a.isOutdated && !b.isOutdated }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
 
@@ -121,7 +129,7 @@ class SearchViewModel: ObservableObject, PackageActions {
             do {
                 let next = try await brewService.searchPackages(query: query, proxySettings: proxySettings)
                 guard !Task.isCancelled else { return }
-                let merged = mergeInstallState(next)
+                let merged = sortSearchResults(mergeInstallState(next))
                 results = merged
                 // Preserve selection if still present
                 if let selected = selectedPackage,
