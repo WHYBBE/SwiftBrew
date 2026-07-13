@@ -16,10 +16,7 @@ struct PackageListView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button(action: {
-                    Task {
-                        await BrewService.shared.cancelAll()
-                        await viewModel.refresh()
-                    }
+                    Task { await viewModel.refresh() }
                 }) {
                     Label(L10n.refresh, systemImage: "refresh")
                 }

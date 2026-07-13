@@ -62,6 +62,26 @@ struct BrewPackage: Identifiable, Hashable {
         self.kegOnly = kegOnly
     }
 
+    func withOutdated(_ outdated: Bool, installedVersion: String? = nil, latestVersion: String? = nil) -> BrewPackage {
+        BrewPackage(
+            name: name,
+            fullName: fullName,
+            desc: desc,
+            homepage: homepage,
+            installedVersion: installedVersion ?? self.installedVersion,
+            latestVersion: latestVersion ?? self.latestVersion,
+            isOutdated: outdated,
+            isInstalled: isInstalled,
+            isCask: isCask,
+            tap: tap,
+            license: license,
+            dependencies: dependencies,
+            buildDependencies: buildDependencies,
+            aliases: aliases,
+            kegOnly: kegOnly
+        )
+    }
+
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }

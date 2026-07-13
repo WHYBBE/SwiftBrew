@@ -87,6 +87,13 @@ class OperationViewModel: ObservableObject {
                 onSuccess()
             } catch is CancellationError {
                 outputText += "\n[Cancelled]"
+            } catch let error as BrewError {
+                if case .cancelled = error {
+                    outputText += "\n[Cancelled]"
+                } else {
+                    // Still show any streamed text; surface error as message
+                    errorMessage = error.localizedDescription
+                }
             } catch {
                 errorMessage = error.localizedDescription
             }
