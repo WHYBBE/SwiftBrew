@@ -30,6 +30,11 @@ struct ContentView: View {
                     Label(L10n.taps, systemImage: "shippingbox")
                 }
 
+            BundleView(proxySettings: appState.proxySettings)
+                .tabItem {
+                    Label(L10n.bundle, systemImage: "doc.text")
+                }
+
             DependencyTreeView(proxySettings: appState.proxySettings)
                 .tabItem {
                     Label(L10n.dependencies, systemImage: "point.3.connected.triangle.linear.dots")

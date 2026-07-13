@@ -13,8 +13,9 @@ macOS 上的 [Homebrew](https://brew.sh) 图形化管理工具，基于 SwiftUI�
 - **运维操作**：更新、升级、Doctor、Cleanup、Leaves、Autoremove、Missing；pin/unpin，实时日志
 - **服务**：列出 / 启动 / 停止 / 重启 Homebrew services
 - **源 (Tap)**：浏览已安装 Tap，添加 / 移除第三方源
-- **包操作**：安装 / 卸载（反向依赖提示）/ 升级 / 重装 / 固定版本
-- **依赖树**：可视化依赖；详情页显示反向依赖
+- **Brewfile**：导出清单 / 从 Brewfile 安装
+- **包操作**：安装 / 卸载（反向依赖、cask --zap）/ 升级（cask greedy）/ 重装 / pin / link / unlink
+- **列表**：可更新筛选与橙色标记；依赖树叶子包过滤
 - **设置**：中英文、明暗主题、HTTP/SOCKS 代理、列表快速 / 精确模式
 
 ## 要求

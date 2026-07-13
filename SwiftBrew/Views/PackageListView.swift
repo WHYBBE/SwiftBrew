@@ -49,7 +49,9 @@ struct PackageListView: View {
             if viewModel.isLoadingDependents {
                 Text(L10n.checkingDependents)
             } else if let pkg = viewModel.pendingUninstall {
-                if viewModel.uninstallDependents.isEmpty {
+                if viewModel.uninstallWithZap {
+                    Text(String(format: L10n.confirmZap, pkg.name))
+                } else if viewModel.uninstallDependents.isEmpty {
                     Text(String(format: L10n.confirmUninstallNoDeps, pkg.name))
                 } else {
                     Text(String(format: L10n.confirmUninstallWithDeps, pkg.name, viewModel.uninstallDependents.joined(separator: ", ")))
@@ -131,6 +133,23 @@ struct PackageRow: View {
                 HStack(spacing: 4) {
                     Text(package.name)
                         .fontWeight(.medium)
+                        .foregroundStyle(package.isOutdated ? .orange : .primary)
+
+                    if package.isOutdated {
+                        Text(L10n.outdatedTag)
+                            .font(.caption2)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.15))
+                            .foregroundStyle(.orange)
+                            .cornerRadius(3)
+                    }
+
+                    if package.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
 
                     if showTypeTag {
                         Text(package.isCask ? L10n.cask : L10n.formula)
@@ -144,7 +163,7 @@ struct PackageRow: View {
                 }
                 Text(package.displayVersion)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(package.isOutdated ? .orange : .secondary)
             }
         }
     }

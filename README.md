@@ -13,8 +13,9 @@ A native macOS GUI for [Homebrew](https://brew.sh), built with SwiftUI.
 - **Operations**: Update, upgrade, Doctor, Cleanup, Leaves, Autoremove, Missing; pin/unpin — with live command output
 - **Services**: List / start / stop / restart Homebrew services
 - **Taps**: Browse installed taps; add / remove third-party taps
-- **Package actions**: Install / uninstall (reverse-deps warning) / upgrade / reinstall / pin / unpin
-- **Dependency tree**: Visualize dependencies; detail view shows reverse deps
+- **Brewfile**: Dump installed state / install from Brewfile
+- **Package actions**: Install / uninstall (+ reverse deps, cask --zap) / upgrade (cask greedy) / reinstall / pin / unlink / link
+- **Lists**: Outdated filter + orange markers; dependency tree leaves filter
 - **Settings**: English / 简体中文, light / dark theme, HTTP / SOCKS proxy, fast / precise list modes
 
 ## Requirements

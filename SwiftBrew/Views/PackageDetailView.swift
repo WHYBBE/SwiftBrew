@@ -302,12 +302,37 @@ struct PackageDetailView: View {
                 }
 
                 if package.isOutdated {
-                    Button(action: { viewModel.upgrade(package) }) {
-                        Label(L10n.upgrade, systemImage: "arrow.up.circle")
+                    Button(action: { viewModel.upgrade(package, greedy: package.isCask) }) {
+                        Label(
+                            package.isCask ? L10n.upgradeGreedy : L10n.upgrade,
+                            systemImage: "arrow.up.circle"
+                        )
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                     .disabled(viewModel.isOperating || package.isPinned)
+                }
+
+                if package.isInstalled && !package.isCask && package.kegOnly {
+                    Button(action: { viewModel.link(package, force: true) }) {
+                        Label(L10n.link, systemImage: "link")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isOperating)
+
+                    Button(action: { viewModel.unlink(package) }) {
+                        Label(L10n.unlink, systemImage: "link.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isOperating)
+                }
+
+                if package.isInstalled && package.isCask {
+                    Button(role: .destructive, action: { viewModel.requestUninstall(package, zap: true) }) {
+                        Label(L10n.uninstallZap, systemImage: "trash.slash")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isOperating)
                 }
             }
         } label: {

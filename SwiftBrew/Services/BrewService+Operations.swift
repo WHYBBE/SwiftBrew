@@ -8,15 +8,46 @@ extension BrewService {
         return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "install")
     }
 
-    nonisolated func uninstallStreaming(name: String, isCask: Bool, proxySettings: ProxySettings) -> OutputStream {
+    nonisolated func uninstallStreaming(name: String, isCask: Bool, zap: Bool = false, proxySettings: ProxySettings) -> OutputStream {
         var args = ["uninstall"]
         if isCask { args.append("--cask") }
+        if zap { args.append("--zap") }
         args.append(name)
         return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "uninstall")
     }
 
-    nonisolated func upgradeStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
-        streamViaShared(arguments: ["upgrade", name], proxySettings: proxySettings, taskPrefix: "upgrade")
+    nonisolated func upgradeStreaming(name: String, greedy: Bool = false, proxySettings: ProxySettings) -> OutputStream {
+        var args = ["upgrade"]
+        if greedy { args.append("--greedy") }
+        args.append(name)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "upgrade")
+    }
+
+    nonisolated func linkStreaming(name: String, force: Bool = false, proxySettings: ProxySettings) -> OutputStream {
+        var args = ["link"]
+        if force { args.append("--force") }
+        args.append(name)
+        return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "link")
+    }
+
+    nonisolated func unlinkStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["unlink", name], proxySettings: proxySettings, taskPrefix: "unlink")
+    }
+
+    nonisolated func bundleDumpStreaming(file: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(
+            arguments: ["bundle", "dump", "--force", "--file=\(file)"],
+            proxySettings: proxySettings,
+            taskPrefix: "bundle_dump"
+        )
+    }
+
+    nonisolated func bundleInstallStreaming(file: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(
+            arguments: ["bundle", "install", "--file=\(file)"],
+            proxySettings: proxySettings,
+            taskPrefix: "bundle_install"
+        )
     }
 
     nonisolated func reinstallStreaming(name: String, isCask: Bool, proxySettings: ProxySettings) -> OutputStream {

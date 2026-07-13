@@ -252,4 +252,19 @@ extension BrewService {
             .filter { !$0.isEmpty }
             .sorted()
     }
+
+    /// Formulae that are not dependencies of other installed formulae.
+    func listLeaves(proxySettings: ProxySettings) async throws -> Set<String> {
+        let output = try await runProcess(
+            ["leaves"],
+            proxySettings: proxySettings,
+            taskID: nextProcessID("leaves_list")
+        )
+        return Set(
+            output
+                .components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        )
+    }
 }

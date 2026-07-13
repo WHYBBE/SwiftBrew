@@ -230,4 +230,21 @@ enum L10n {
     // MARK: - Missing
     static var opMissing: String { isZH ? "缺失依赖" : "Missing" }
     static var opMissingDesc: String { isZH ? "检查已安装包的缺失依赖" : "Check for missing dependencies of installed packages" }
+
+    // MARK: - Link / Zap / Greedy
+    static var link: String { isZH ? "链接" : "Link" }
+    static var unlink: String { isZH ? "取消链接" : "Unlink" }
+    static var uninstallZap: String { isZH ? "彻底卸载" : "Uninstall Zap" }
+    static var upgradeGreedy: String { isZH ? "强制升级" : "Upgrade (Greedy)" }
+    static var confirmZap: String { isZH ? "确定彻底卸载「%@」？将清除 Cask 残留文件（--zap）。" : "Zap uninstall \"%@\"? This removes leftover cask files (--zap)." }
+    static var leavesOnly: String { isZH ? "叶子包" : "Leaves" }
+
+    // MARK: - Bundle
+    static var bundle: String { isZH ? "Brewfile" : "Brewfile" }
+    static var bundleDesc: String { isZH ? "导出已安装软件清单，或从 Brewfile 一键安装。" : "Export installed packages or install from a Brewfile." }
+    static var bundleDump: String { isZH ? "导出 Brewfile" : "Dump Brewfile" }
+    static var bundleInstall: String { isZH ? "安装 Brewfile" : "Install Brewfile" }
+    static var bundleDumpMessage: String { isZH ? "选择 Brewfile 保存位置" : "Choose where to save the Brewfile" }
+    static var bundleInstallMessage: String { isZH ? "选择要安装的 Brewfile" : "Choose a Brewfile to install" }
+    static var running: String { isZH ? "执行中..." : "Running..." }
 }

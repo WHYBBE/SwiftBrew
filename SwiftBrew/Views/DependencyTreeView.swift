@@ -49,7 +49,7 @@ struct DependencyTreeView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 240)
+            .frame(maxWidth: 320)
             .onChange(of: viewModel.filter) { _, _ in viewModel.applyFilter() }
 
             HStack(spacing: 4) {

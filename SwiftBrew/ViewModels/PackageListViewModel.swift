@@ -5,12 +5,14 @@ enum PackageFilter: String, CaseIterable {
     case all
     case formulae
     case casks
+    case outdated
 
     var displayName: String {
         switch self {
         case .all: return L10n.all
         case .formulae: return L10n.formulae
         case .casks: return L10n.casks
+        case .outdated: return L10n.outdated
         }
     }
 }
@@ -34,6 +36,7 @@ class PackageListViewModel: ObservableObject {
     @Published var pendingUninstall: BrewPackage?
     @Published var uninstallDependents: [String] = []
     @Published var isLoadingDependents = false
+    @Published var uninstallWithZap = false
 
     private let brewService = BrewService.shared
     private var loadTask: Task<Void, Never>?
@@ -145,6 +148,7 @@ class PackageListViewModel: ObservableObject {
         case .all: break
         case .formulae: result = result.filter { !$0.isCask }
         case .casks: result = result.filter { $0.isCask }
+        case .outdated: result = result.filter(\.isOutdated)
         }
 
         if !searchText.isEmpty {
@@ -194,8 +198,9 @@ class PackageListViewModel: ObservableObject {
         runOpStreaming(stream)
     }
 
-    func requestUninstall(_ pkg: BrewPackage) {
+    func requestUninstall(_ pkg: BrewPackage, zap: Bool = false) {
         pendingUninstall = pkg
+        uninstallWithZap = zap
         uninstallDependents = []
         showUninstallConfirm = true
         isLoadingDependents = true
@@ -215,10 +220,17 @@ class PackageListViewModel: ObservableObject {
 
     func confirmUninstall() {
         guard let pkg = pendingUninstall else { return }
+        let zap = uninstallWithZap
         showUninstallConfirm = false
         pendingUninstall = nil
         uninstallDependents = []
-        let stream = brewService.uninstallStreaming(name: pkg.name, isCask: pkg.isCask, proxySettings: proxySettings)
+        uninstallWithZap = false
+        let stream = brewService.uninstallStreaming(
+            name: pkg.name,
+            isCask: pkg.isCask,
+            zap: zap,
+            proxySettings: proxySettings
+        )
         runOpStreaming(stream)
     }
 
@@ -227,6 +239,7 @@ class PackageListViewModel: ObservableObject {
         pendingUninstall = nil
         uninstallDependents = []
         isLoadingDependents = false
+        uninstallWithZap = false
     }
 
     /// Load reverse dependencies for detail view.
@@ -239,8 +252,24 @@ class PackageListViewModel: ObservableObject {
         )) ?? []
     }
 
-    func upgrade(_ pkg: BrewPackage) {
-        let stream = brewService.upgradeStreaming(name: pkg.name, proxySettings: proxySettings)
+    func upgrade(_ pkg: BrewPackage, greedy: Bool = false) {
+        let stream = brewService.upgradeStreaming(
+            name: pkg.name,
+            greedy: greedy || pkg.isCask,
+            proxySettings: proxySettings
+        )
+        runOpStreaming(stream)
+    }
+
+    func link(_ pkg: BrewPackage, force: Bool = true) {
+        guard !pkg.isCask else { return }
+        let stream = brewService.linkStreaming(name: pkg.name, force: force, proxySettings: proxySettings)
+        runOpStreaming(stream)
+    }
+
+    func unlink(_ pkg: BrewPackage) {
+        guard !pkg.isCask else { return }
+        let stream = brewService.unlinkStreaming(name: pkg.name, proxySettings: proxySettings)
         runOpStreaming(stream)
     }
 
