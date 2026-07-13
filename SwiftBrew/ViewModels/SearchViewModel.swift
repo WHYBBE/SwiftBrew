@@ -22,17 +22,20 @@ class SearchViewModel: ObservableObject {
         self.proxySettings = proxySettings
     }
 
-    /// Debounced search while typing (300ms). Submit still calls `search()` immediately.
+    /// Debounced search while typing (450ms). Submit still calls `search()` immediately.
     func scheduleSearch(query: String) {
         searchQuery = query
         debounceTask?.cancel()
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            results = []
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            searchTask?.cancel()
+            searchTask = nil
             isSearching = false
+            results = []
             return
         }
         debounceTask = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
             await search()
         }
@@ -45,14 +48,20 @@ class SearchViewModel: ObservableObject {
         searchTask = Task {
             isSearching = true
             errorMessage = nil
-            defer { isSearching = false }
-
+            // Keep previous results visible under the loading overlay until new data arrives.
             do {
-                results = try await brewService.searchPackages(query: query, proxySettings: proxySettings)
+                let next = try await brewService.searchPackages(query: query, proxySettings: proxySettings)
+                guard !Task.isCancelled else { return }
+                results = next
             } catch is CancellationError {
                 return
             } catch {
-                errorMessage = error.localizedDescription
+                if !Task.isCancelled {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            if !Task.isCancelled {
+                isSearching = false
             }
         }
         await searchTask?.value
