@@ -21,7 +21,11 @@ struct SearchView: View {
                 ProgressView(L10n.searching)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.results.isEmpty && !searchField.isEmpty {
-                ContentUnavailableView(L10n.noResults, systemImage: "magnifyingglass", description: Text("\(L10n.noResultsDesc) \"\(searchField)\""))
+                ContentUnavailableView(
+                    L10n.noResults,
+                    systemImage: "magnifyingglass",
+                    description: Text("\(L10n.noResultsDesc) \"\(searchField)\"")
+                )
             } else {
                 resultsList
             }
@@ -40,6 +44,9 @@ struct SearchView: View {
         HStack {
             TextField(L10n.searchPackages, text: $searchField)
                 .textFieldStyle(.roundedBorder)
+                .onChange(of: searchField) { _, newValue in
+                    viewModel.scheduleSearch(query: newValue)
+                }
                 .onSubmit {
                     viewModel.searchQuery = searchField
                     Task { await viewModel.search() }
@@ -87,7 +94,7 @@ struct SearchView: View {
 
             TableColumn(L10n.actions) { pkg in
                 Button(L10n.install) {
-                    Task { await viewModel.install(pkg) }
+                    viewModel.install(pkg)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)

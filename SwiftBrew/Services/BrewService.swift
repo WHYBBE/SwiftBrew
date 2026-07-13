@@ -408,57 +408,16 @@ actor BrewService {
             proxySettings: proxySettings,
             taskID: nextProcessID("enrich")
         )
-
-        guard let data = output.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
+        let info = try BrewJSONDecoder.decode(BrewInfoJSON.self, from: output)
+        if !isCask, let f = info.formulae.first {
+            return f.toPackage()
         }
-
-        if !isCask, let formulae = json["formulae"] as? [[String: Any]], let f = formulae.first {
-            let name = f["name"] as? String ?? ""
-            let fullName = f["full_name"] as? String ?? name
-            let desc = f["desc"] as? String
-            let homepage = f["homepage"] as? String
-            let tap = f["tap"] as? String
-            let license = f["license"] as? String
-            let versions = f["versions"] as? [String: Any]
-            let stable = versions?["stable"] as? String
-            let installed = f["installed"] as? [[String: Any]]
-            let installedVersion = installed?.first?["version"] as? String
-            let deps = (f["dependencies"] as? [String]) ?? []
-            let buildDeps = (f["build_dependencies"] as? [String]) ?? []
-            let aliases = (f["aliases"] as? [String]) ?? []
-            let kegOnly = f["keg_only"] as? Bool ?? false
-            let outdated = f["outdated"] as? Bool ?? (installedVersion != nil && installedVersion != stable)
-
-            return BrewPackage(
-                name: name, fullName: fullName, desc: desc, homepage: homepage,
-                installedVersion: installedVersion, latestVersion: stable,
-                isOutdated: outdated, isInstalled: installed != nil && !(installed?.isEmpty ?? true), isCask: false,
-                tap: tap, license: license, dependencies: deps,
-                buildDependencies: buildDeps, aliases: aliases, kegOnly: kegOnly
-            )
+        if isCask, let c = info.casks.first {
+            return c.toPackage(isInstalledHint: true)
         }
-
-        if isCask, let casks = json["casks"] as? [[String: Any]], let c = casks.first {
-            let name = c["token"] as? String ?? ""
-            let fullName = c["full_token"] as? String ?? name
-            let desc = c["desc"] as? String
-            let homepage = c["homepage"] as? String
-            let tap = c["tap"] as? String
-            let version = c["version"] as? String
-            let appName = (c["name"] as? [String])?.first
-            let outdated = c["outdated"] as? Bool ?? false
-            let installed = c["installed"] as? String
-
-            return BrewPackage(
-                name: name, fullName: fullName, desc: desc, homepage: homepage,
-                installedVersion: installed ?? version, latestVersion: version,
-                isOutdated: outdated, isInstalled: installed != nil || version != nil, isCask: true,
-                tap: tap, aliases: appName.map { [$0] } ?? []
-            )
-        }
-
+        // Fallback: brew may return the other type if name matches both
+        if let f = info.formulae.first { return f.toPackage() }
+        if let c = info.casks.first { return c.toPackage(isInstalledHint: true) }
         return nil
     }
 
@@ -468,47 +427,27 @@ actor BrewService {
             proxySettings: proxySettings,
             taskID: nextProcessID("search")
         )
-
-        guard let data = output.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw BrewError.parseError
-        }
-
+        let search = try BrewJSONDecoder.decode(BrewSearchJSON.self, from: output)
         var packages: [BrewPackage] = []
-
-        if let formulae = json["formulae"] as? [[String: Any]] {
-            for f in formulae {
-                let name = f["name"] as? String ?? ""
-                let fullName = f["full_name"] as? String ?? name
-                let desc = f["desc"] as? String
-                let homepage = f["homepage"] as? String
-                let versions = f["versions"] as? [String: Any]
-                let stable = versions?["stable"] as? String
-
-                packages.append(BrewPackage(
-                    name: name, fullName: fullName, desc: desc, homepage: homepage,
-                    installedVersion: nil, latestVersion: stable,
-                    isOutdated: false, isInstalled: false, isCask: false
-                ))
-            }
+        if let formulae = search.formulae {
+            packages.append(contentsOf: formulae.map {
+                BrewPackage(
+                    name: $0.name,
+                    fullName: $0.fullName ?? $0.name,
+                    desc: $0.desc,
+                    homepage: $0.homepage,
+                    installedVersion: nil,
+                    latestVersion: $0.versions?.stable,
+                    isOutdated: false,
+                    isInstalled: false,
+                    isCask: false,
+                    tap: $0.tap
+                )
+            })
         }
-
-        if let casks = json["casks"] as? [[String: Any]] {
-            for c in casks {
-                let name = c["token"] as? String ?? ""
-                let fullName = (c["full_token"] as? String) ?? (c["full_name"] as? String) ?? name
-                let desc = c["desc"] as? String
-                let homepage = c["homepage"] as? String
-                let version = c["version"] as? String
-
-                packages.append(BrewPackage(
-                    name: name, fullName: fullName, desc: desc, homepage: homepage,
-                    installedVersion: nil, latestVersion: version,
-                    isOutdated: false, isInstalled: false, isCask: true
-                ))
-            }
+        if let casks = search.casks {
+            packages.append(contentsOf: casks.map { $0.toSearchPackage() })
         }
-
         return packages
     }
 
@@ -593,45 +532,10 @@ actor BrewService {
         var args = ["outdated", "--json=v2"]
         if greedy { args.append("--greedy") }
         let output = try await runProcess(args, proxySettings: proxySettings, taskID: nextProcessID("outdated"))
-
-        guard let data = output.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw BrewError.parseError
-        }
-
+        let decoded = try BrewJSONDecoder.decode(BrewOutdatedJSON.self, from: output)
         var packages: [OutdatedPackage] = []
-
-        if let formulae = json["formulae"] as? [[String: Any]] {
-            for f in formulae {
-                let name = f["name"] as? String ?? ""
-                let installedVersions = f["installed_versions"] as? [String] ?? []
-                let currentVersion = f["current_version"] as? String ?? ""
-                let pinned = f["pinned"] as? Bool ?? false
-                packages.append(OutdatedPackage(
-                    name: name,
-                    installedVersion: installedVersions.first ?? currentVersion,
-                    latestVersion: currentVersion,
-                    isCask: false,
-                    pinned: pinned
-                ))
-            }
-        }
-
-        if let casks = json["casks"] as? [[String: Any]] {
-            for c in casks {
-                let name = c["name"] as? String ?? ""
-                let installedVersions = c["installed_versions"] as? [String] ?? []
-                let currentVersion = c["current_version"] as? String ?? ""
-                packages.append(OutdatedPackage(
-                    name: name,
-                    installedVersion: installedVersions.first ?? currentVersion,
-                    latestVersion: currentVersion,
-                    isCask: true,
-                    pinned: false
-                ))
-            }
-        }
-
+        packages.append(contentsOf: decoded.formulae.map { $0.toOutdated(isCask: false) })
+        packages.append(contentsOf: decoded.casks.map { $0.toOutdated(isCask: true) })
         return packages
     }
 

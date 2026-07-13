@@ -34,13 +34,29 @@ class PackageListViewModel: ObservableObject {
     private var loadTask: Task<Void, Never>?
     private var opTask: Task<Void, Never>?
     private var detailTask: Task<Void, Never>?
+    private var changeObserver: NSObjectProtocol?
 
-    @ObservedObject var proxySettings: ProxySettings
-    @ObservedObject var appState: AppState
+    let proxySettings: ProxySettings
+    let appState: AppState
 
     init(proxySettings: ProxySettings, appState: AppState) {
         self.proxySettings = proxySettings
         self.appState = appState
+        changeObserver = NotificationCenter.default.addObserver(
+            forName: PackageChangeCenter.packagesDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.loadPackages(force: true)
+            }
+        }
+    }
+
+    deinit {
+        if let changeObserver {
+            NotificationCenter.default.removeObserver(changeObserver)
+        }
     }
 
     func refresh() async {
@@ -62,10 +78,14 @@ class PackageListViewModel: ObservableObject {
                 force: force
             )
             applyFilter()
-            // Keep selection if package still exists
             if let selected = selectedPackage,
                let match = packages.first(where: { $0.id == selected.id }) {
                 selectedPackage = match
+                if detailPackage?.id == match.id, detailPackage?.desc != nil {
+                    // keep enriched detail
+                } else if selectedPackage?.id == match.id {
+                    selectedPackage = match
+                }
             }
         } catch is CancellationError {
             return
@@ -90,7 +110,11 @@ class PackageListViewModel: ObservableObject {
         detailTask = Task {
             isLoadingDetail = true
             do {
-                if let enriched = try await brewService.enrichPackageDetails(pkg.name, isCask: pkg.isCask, proxySettings: proxySettings) {
+                if let enriched = try await brewService.enrichPackageDetails(
+                    pkg.name,
+                    isCask: pkg.isCask,
+                    proxySettings: proxySettings
+                ) {
                     detailPackage = enriched
                     if let idx = packages.firstIndex(where: { $0.id == pkg.id }) {
                         packages[idx] = enriched
@@ -99,8 +123,12 @@ class PackageListViewModel: ObservableObject {
                         selectedPackage = enriched
                     }
                     applyFilter()
+                } else {
+                    errorMessage = L10n.detailLoadFailed
                 }
+            } catch is CancellationError {
             } catch {
+                errorMessage = error.localizedDescription
             }
             isLoadingDetail = false
         }
@@ -132,6 +160,7 @@ class PackageListViewModel: ObservableObject {
                     output += chunk
                 }
                 await brewService.invalidateCache()
+                PackageChangeCenter.post()
                 operationOutput = output
                 showOutput = true
                 await loadPackages(force: true)
@@ -140,10 +169,14 @@ class PackageListViewModel: ObservableObject {
                     operationOutput = output + "\n[Cancelled]"
                     showOutput = true
                 }
-            } catch let error as BrewError where error.isCancelled {
-                if !output.isEmpty {
-                    operationOutput = output + "\n[Cancelled]"
-                    showOutput = true
+            } catch let error as BrewError {
+                if case .cancelled = error {
+                    if !output.isEmpty {
+                        operationOutput = output + "\n[Cancelled]"
+                        showOutput = true
+                    }
+                } else {
+                    errorMessage = error.localizedDescription
                 }
             } catch {
                 errorMessage = error.localizedDescription
@@ -174,12 +207,5 @@ class PackageListViewModel: ObservableObject {
             await brewService.cancelAll()
         }
         isOperating = false
-    }
-}
-
-private extension BrewError {
-    var isCancelled: Bool {
-        if case .cancelled = self { return true }
-        return false
     }
 }

@@ -134,7 +134,8 @@ enum L10n {
     static var listMode: String { isZH ? "列表模式" : "List Mode" }
     static var modeFast: String { isZH ? "快速" : "Fast" }
     static var modePrecise: String { isZH ? "精准" : "Precise" }
-    static var modeFastDesc: String { isZH ? "直接读取文件系统，极速加载，无 outdated 信息" : "Read filesystem directly, instant load, no outdated info" }
+    static var modeFastDesc: String { isZH ? "直接读取文件系统，极速加载，并异步标记可更新包" : "Read filesystem directly for instant load; outdated markers filled in via brew" }
+    static var detailLoadFailed: String { isZH ? "无法加载包详情" : "Failed to load package details" }
     static var modePreciseDesc: String { isZH ? "调用 brew 命令，结果精确完整" : "Call brew commands, accurate and complete" }
 
     // MARK: - Proxy Types

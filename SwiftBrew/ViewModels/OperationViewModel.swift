@@ -54,12 +54,28 @@ class OperationViewModel: ObservableObject {
 
     @Published var hasAppPermission = true
 
-    @ObservedObject var proxySettings: ProxySettings
+    let proxySettings: ProxySettings
     private let brewService = BrewService.shared
     private var currentTask: Task<Void, Never>?
+    private var changeObserver: NSObjectProtocol?
 
     init(proxySettings: ProxySettings) {
         self.proxySettings = proxySettings
+        changeObserver = NotificationCenter.default.addObserver(
+            forName: PackageChangeCenter.packagesDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.loadOutdated()
+            }
+        }
+    }
+
+    deinit {
+        if let changeObserver {
+            NotificationCenter.default.removeObserver(changeObserver)
+        }
     }
 
     func checkPermission() {
@@ -84,6 +100,7 @@ class OperationViewModel: ObservableObject {
                     outputText += chunk
                 }
                 await brewService.invalidateCache()
+                PackageChangeCenter.post()
                 onSuccess()
             } catch is CancellationError {
                 outputText += "\n[Cancelled]"
@@ -91,7 +108,6 @@ class OperationViewModel: ObservableObject {
                 if case .cancelled = error {
                     outputText += "\n[Cancelled]"
                 } else {
-                    // Still show any streamed text; surface error as message
                     errorMessage = error.localizedDescription
                 }
             } catch {

@@ -24,11 +24,27 @@ class DependencyViewModel: ObservableObject {
     @Published var filteredRoots: [DependencyNode] = []
     @Published var filter: DepFilter = .all
 
-    @ObservedObject var proxySettings: ProxySettings
+    let proxySettings: ProxySettings
     private let brewService = BrewService.shared
+    private var changeObserver: NSObjectProtocol?
 
     init(proxySettings: ProxySettings) {
         self.proxySettings = proxySettings
+        changeObserver = NotificationCenter.default.addObserver(
+            forName: PackageChangeCenter.packagesDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.loadDependencies()
+            }
+        }
+    }
+
+    deinit {
+        if let changeObserver {
+            NotificationCenter.default.removeObserver(changeObserver)
+        }
     }
 
     func loadDependencies() async {
