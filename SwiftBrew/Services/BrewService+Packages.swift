@@ -219,4 +219,37 @@ extension BrewService {
         packages.append(contentsOf: decoded.casks.map { $0.toOutdated(isCask: true) })
         return packages
     }
+
+    func listServices(proxySettings: ProxySettings) async throws -> [BrewServiceItem] {
+        let output = try await runProcess(
+            ["services", "info", "--all", "--json"],
+            proxySettings: proxySettings,
+            taskID: nextProcessID("services")
+        )
+        let items = try BrewJSONDecoder.decode([BrewServiceJSON].self, from: output)
+        return items.map { $0.toItem() }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func listTaps(proxySettings: ProxySettings) async throws -> [BrewTapInfo] {
+        let output = try await runProcess(
+            ["tap-info", "--json=v1", "--installed"],
+            proxySettings: proxySettings,
+            taskID: nextProcessID("taps")
+        )
+        let items = try BrewJSONDecoder.decode([BrewTapJSON].self, from: output)
+        return items.map { $0.toInfo() }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Packages that depend on `name` among installed packages.
+    func usesInstalled(name: String, recursive: Bool, proxySettings: ProxySettings) async throws -> [String] {
+        var args = ["uses", "--installed"]
+        if recursive { args.append("--recursive") }
+        args.append(name)
+        let output = try await runProcess(args, proxySettings: proxySettings, taskID: nextProcessID("uses"))
+        return output
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .sorted()
+    }
 }

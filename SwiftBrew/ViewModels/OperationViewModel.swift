@@ -8,6 +8,7 @@ enum BrewOperation: String, CaseIterable {
     case cleanup
     case leaves
     case autoremove
+    case missing
 
     var displayName: String {
         switch self {
@@ -17,6 +18,7 @@ enum BrewOperation: String, CaseIterable {
         case .cleanup: return L10n.opCleanup
         case .leaves: return L10n.opLeaves
         case .autoremove: return L10n.opAutoremove
+        case .missing: return L10n.opMissing
         }
     }
 
@@ -28,6 +30,7 @@ enum BrewOperation: String, CaseIterable {
         case .cleanup: return L10n.opCleanupDesc
         case .leaves: return L10n.opLeavesDesc
         case .autoremove: return L10n.opAutoremoveDesc
+        case .missing: return L10n.opMissingDesc
         }
     }
 
@@ -39,6 +42,7 @@ enum BrewOperation: String, CaseIterable {
         case .cleanup: return "trash"
         case .leaves: return "leaf"
         case .autoremove: return "scissors"
+        case .missing: return "exclamationmark.triangle"
         }
     }
 
@@ -50,6 +54,7 @@ enum BrewOperation: String, CaseIterable {
         case .cleanup: return .purple
         case .leaves: return .mint
         case .autoremove: return .red
+        case .missing: return .yellow
         }
     }
 }
@@ -186,6 +191,10 @@ class OperationViewModel: ObservableObject {
             runStreaming(stream) {
                 Task { await self.loadOutdated() }
             }
+
+        case .missing:
+            let stream = brewService.missingStreaming(proxySettings: proxySettings)
+            runStreaming(stream) { }
         }
     }
 

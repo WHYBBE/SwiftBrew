@@ -31,6 +31,31 @@ struct PackageListView: View {
         }, message: {
             Text(viewModel.errorMessage ?? "")
         })
+        .sheet(isPresented: $viewModel.showOutput) {
+            OutputSheet(output: viewModel.operationOutput ?? "", isPresented: $viewModel.showOutput)
+        }
+        .confirmationDialog(
+            L10n.confirmUninstallTitle,
+            isPresented: $viewModel.showUninstallConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.uninstall, role: .destructive) {
+                viewModel.confirmUninstall()
+            }
+            Button(L10n.cancel, role: .cancel) {
+                viewModel.cancelUninstall()
+            }
+        } message: {
+            if viewModel.isLoadingDependents {
+                Text(L10n.checkingDependents)
+            } else if let pkg = viewModel.pendingUninstall {
+                if viewModel.uninstallDependents.isEmpty {
+                    Text(String(format: L10n.confirmUninstallNoDeps, pkg.name))
+                } else {
+                    Text(String(format: L10n.confirmUninstallWithDeps, pkg.name, viewModel.uninstallDependents.joined(separator: ", ")))
+                }
+            }
+        }
     }
 
     private var sidebar: some View {

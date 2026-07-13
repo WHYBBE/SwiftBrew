@@ -83,4 +83,28 @@ extension BrewService {
         if dryRun { args.append("-n") }
         return streamViaShared(arguments: args, proxySettings: proxySettings, taskPrefix: "autoremove")
     }
+
+    nonisolated func missingStreaming(proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["missing"], proxySettings: proxySettings, taskPrefix: "missing")
+    }
+
+    nonisolated func serviceStartStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["services", "start", name], proxySettings: proxySettings, taskPrefix: "svc_start")
+    }
+
+    nonisolated func serviceStopStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["services", "stop", name], proxySettings: proxySettings, taskPrefix: "svc_stop")
+    }
+
+    nonisolated func serviceRestartStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["services", "restart", name], proxySettings: proxySettings, taskPrefix: "svc_restart")
+    }
+
+    nonisolated func tapStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["tap", name], proxySettings: proxySettings, taskPrefix: "tap")
+    }
+
+    nonisolated func untapStreaming(name: String, proxySettings: ProxySettings) -> OutputStream {
+        streamViaShared(arguments: ["untap", name], proxySettings: proxySettings, taskPrefix: "untap")
+    }
 }

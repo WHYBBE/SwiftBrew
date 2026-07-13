@@ -4,6 +4,8 @@ struct PackageDetailView: View {
     let package: BrewPackage
     @ObservedObject var viewModel: PackageListViewModel
     var isLoading: Bool = false
+    @State private var reverseDeps: [String] = []
+    @State private var loadingUses = false
 
     var body: some View {
         ScrollView {
@@ -12,9 +14,15 @@ struct PackageDetailView: View {
                 statusSection
                 infoSection
                 depsSection
+                usesSection
                 actionSection
             }
             .padding(24)
+        }
+        .task(id: package.id) {
+            loadingUses = true
+            reverseDeps = await viewModel.loadUses(for: package)
+            loadingUses = false
         }
     }
 
@@ -227,6 +235,39 @@ struct PackageDetailView: View {
         }
     }
 
+    private var usesSection: some View {
+        Group {
+            if package.isInstalled && !package.isCask {
+                GroupBox {
+                    if loadingUses {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if reverseDeps.isEmpty {
+                        Text(L10n.noReverseDeps)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        FlowLayout(spacing: 6) {
+                            ForEach(reverseDeps, id: \.self) { dep in
+                                Text(dep)
+                                    .font(.callout.monospaced())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.orange.opacity(0.1))
+                                    .cornerRadius(5)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } label: {
+                    Text(L10n.usedBy)
+                        .font(.headline)
+                }
+            }
+        }
+    }
+
     private var actionSection: some View {
         GroupBox {
             HStack(spacing: 12) {
@@ -253,7 +294,7 @@ struct PackageDetailView: View {
                         }
                     }
 
-                    Button(role: .destructive, action: { viewModel.uninstall(package) }) {
+                    Button(role: .destructive, action: { viewModel.requestUninstall(package) }) {
                         Label(L10n.uninstall, systemImage: "trash")
                     }
                     .buttonStyle(.bordered)

@@ -10,8 +10,11 @@ macOS 上的 [Homebrew](https://brew.sh) 图形化管理工具，基于 SwiftUI�
 
 - **包管理**：浏览已安装 Formulae / Casks，筛选可更新包，查看详情并安装 / 卸载 / 升级
 - **搜索**：搜索 Homebrew 包并一键安装
-- **运维操作**：更新、升级、Doctor、Cleanup、Leaves、Autoremove；可升级列表支持 pin/unpin，实时日志
-- **包操作**：安装 / 卸载 / 升级 / 重装 / 固定版本- **依赖树**：可视化查看包依赖关系
+- **运维操作**：更新、升级、Doctor、Cleanup、Leaves、Autoremove、Missing；pin/unpin，实时日志
+- **服务**：列出 / 启动 / 停止 / 重启 Homebrew services
+- **源 (Tap)**：浏览已安装 Tap，添加 / 移除第三方源
+- **包操作**：安装 / 卸载（反向依赖提示）/ 升级 / 重装 / 固定版本
+- **依赖树**：可视化依赖；详情页显示反向依赖
 - **设置**：中英文、明暗主题、HTTP/SOCKS 代理、列表快速 / 精确模式
 
 ## 要求

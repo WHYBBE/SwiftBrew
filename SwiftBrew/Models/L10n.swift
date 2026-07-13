@@ -194,4 +194,40 @@ enum L10n {
     static var noDeps: String { isZH ? "无依赖数据" : "No Dependencies" }
     static var noDepsDesc: String { isZH ? "未找到已安装的包依赖关系" : "No installed package dependencies found" }
     static var systemDeps: String { isZH ? "系统依赖" : "system deps" }
+    static var usedBy: String { isZH ? "被以下包依赖" : "Required By" }
+    static var noReverseDeps: String { isZH ? "没有已安装的包依赖它" : "No installed packages depend on this" }
+
+    // MARK: - Uninstall confirm
+    static var confirmUninstallTitle: String { isZH ? "确认卸载" : "Confirm Uninstall" }
+    static var checkingDependents: String { isZH ? "正在检查反向依赖..." : "Checking reverse dependencies..." }
+    static var confirmUninstallNoDeps: String { isZH ? "确定卸载「%@」？" : "Uninstall \"%@\"?" }
+    static var confirmUninstallWithDeps: String { isZH ? "确定卸载「%@」？以下已安装包依赖它：%@" : "Uninstall \"%@\"? Required by installed packages: %@" }
+
+    // MARK: - Services
+    static var services: String { isZH ? "服务" : "Services" }
+    static var searchServices: String { isZH ? "搜索服务..." : "Search services..." }
+    static var loadingServices: String { isZH ? "正在加载服务..." : "Loading services..." }
+    static var noServices: String { isZH ? "无服务" : "No Services" }
+    static var noServicesDesc: String { isZH ? "未找到 Homebrew 管理的服务" : "No Homebrew-managed services found" }
+    static var start: String { isZH ? "启动" : "Start" }
+    static var stop: String { isZH ? "停止" : "Stop" }
+    static var restart: String { isZH ? "重启" : "Restart" }
+    static var user: String { isZH ? "用户" : "User" }
+
+    // MARK: - Taps
+    static var taps: String { isZH ? "源 (Tap)" : "Taps" }
+    static var searchTaps: String { isZH ? "搜索源..." : "Search taps..." }
+    static var loadingTaps: String { isZH ? "正在加载源..." : "Loading taps..." }
+    static var noTaps: String { isZH ? "无源" : "No Taps" }
+    static var noTapsDesc: String { isZH ? "未找到已安装的 Tap" : "No installed taps found" }
+    static var addTap: String { isZH ? "添加" : "Add" }
+    static var untap: String { isZH ? "移除" : "Untap" }
+    static var tapPlaceholder: String { isZH ? "user/repo 或 URL" : "user/repo or URL" }
+    static var official: String { isZH ? "官方" : "Official" }
+    static var remote: String { isZH ? "远程" : "Remote" }
+    static var cannotUntapOfficial: String { isZH ? "不能移除官方 core/cask 源" : "Cannot untap official core/cask taps" }
+
+    // MARK: - Missing
+    static var opMissing: String { isZH ? "缺失依赖" : "Missing" }
+    static var opMissingDesc: String { isZH ? "检查已安装包的缺失依赖" : "Check for missing dependencies of installed packages" }
 }

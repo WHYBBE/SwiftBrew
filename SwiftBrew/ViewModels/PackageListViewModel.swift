@@ -30,6 +30,11 @@ class PackageListViewModel: ObservableObject {
     @Published var operationOutput: String?
     @Published var showOutput = false
 
+    @Published var showUninstallConfirm = false
+    @Published var pendingUninstall: BrewPackage?
+    @Published var uninstallDependents: [String] = []
+    @Published var isLoadingDependents = false
+
     private let brewService = BrewService.shared
     private var loadTask: Task<Void, Never>?
     private var opTask: Task<Void, Never>?
@@ -189,9 +194,49 @@ class PackageListViewModel: ObservableObject {
         runOpStreaming(stream)
     }
 
-    func uninstall(_ pkg: BrewPackage) {
+    func requestUninstall(_ pkg: BrewPackage) {
+        pendingUninstall = pkg
+        uninstallDependents = []
+        showUninstallConfirm = true
+        isLoadingDependents = true
+        Task {
+            if !pkg.isCask {
+                uninstallDependents = (try? await brewService.usesInstalled(
+                    name: pkg.name,
+                    recursive: true,
+                    proxySettings: proxySettings
+                )) ?? []
+            } else {
+                uninstallDependents = []
+            }
+            isLoadingDependents = false
+        }
+    }
+
+    func confirmUninstall() {
+        guard let pkg = pendingUninstall else { return }
+        showUninstallConfirm = false
+        pendingUninstall = nil
+        uninstallDependents = []
         let stream = brewService.uninstallStreaming(name: pkg.name, isCask: pkg.isCask, proxySettings: proxySettings)
         runOpStreaming(stream)
+    }
+
+    func cancelUninstall() {
+        showUninstallConfirm = false
+        pendingUninstall = nil
+        uninstallDependents = []
+        isLoadingDependents = false
+    }
+
+    /// Load reverse dependencies for detail view.
+    func loadUses(for pkg: BrewPackage) async -> [String] {
+        guard !pkg.isCask else { return [] }
+        return (try? await brewService.usesInstalled(
+            name: pkg.name,
+            recursive: false,
+            proxySettings: proxySettings
+        )) ?? []
     }
 
     func upgrade(_ pkg: BrewPackage) {

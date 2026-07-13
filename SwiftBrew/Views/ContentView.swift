@@ -20,6 +20,16 @@ struct ContentView: View {
                     Label(L10n.operations, systemImage: "wrench.and.screwdriver")
                 }
 
+            ServicesView(proxySettings: appState.proxySettings)
+                .tabItem {
+                    Label(L10n.services, systemImage: "gearshape.2")
+                }
+
+            TapsView(proxySettings: appState.proxySettings)
+                .tabItem {
+                    Label(L10n.taps, systemImage: "shippingbox")
+                }
+
             DependencyTreeView(proxySettings: appState.proxySettings)
                 .tabItem {
                     Label(L10n.dependencies, systemImage: "point.3.connected.triangle.linear.dots")

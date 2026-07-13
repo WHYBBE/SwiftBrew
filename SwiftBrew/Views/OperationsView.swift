@@ -128,6 +128,13 @@ struct OperationsView: View {
                             .font(.caption)
                     }
                 )
+
+                OperationCard(
+                    operation: .missing,
+                    isRunning: viewModel.runningOp == .missing,
+                    isDisabled: viewModel.runningOp != nil,
+                    onExecute: { viewModel.execute(.missing) }
+                )
             }
         }
         .frame(maxWidth: .infinity)
