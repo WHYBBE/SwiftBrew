@@ -33,3 +33,6 @@ Package.resolved
 # Misc
 *.swp
 *~
+
+# Local Homebrew source reference (not part of the app)
+brew/
